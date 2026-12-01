@@ -11,7 +11,8 @@ describe Fastlane::Actions::CurrentRepoNameAction do
       'https://github.com/RevenueCat/purchases.git' => 'purchases',
       'git@github.com:RevenueCat/purchases.git' => 'purchases',
       'ssh://git@github.com/RevenueCat/cordova-plugin-purchases_internal.git' => 'cordova-plugin-purchases_internal',
-      'https://github.com/revenuecat/purchases-android_internal/' => 'purchases-android_internal'
+      'https://github.com/revenuecat/purchases-android_internal/' => 'purchases-android_internal',
+      'https://x-access-token:secret-token@github.com/RevenueCat/purchases.git' => 'purchases'
     }.each do |url, repo_name|
       it "returns #{repo_name} for #{url}" do
         stub_origin_url(url)
@@ -20,11 +21,11 @@ describe Fastlane::Actions::CurrentRepoNameAction do
       end
     end
 
-    it 'fails when origin is not a RevenueCat repo' do
-      stub_origin_url('git@github.com:someone/purchases.git')
+    it 'fails without printing the URL when origin is not a RevenueCat repo' do
+      stub_origin_url('https://x-access-token:secret-token@github.com/someone/purchases.git')
 
       expect { described_class.run({}) }
-        .to raise_error(FastlaneCore::Interface::FastlaneError, "The origin remote git@github.com:someone/purchases.git isn't a RevenueCat repo on GitHub.")
+        .to raise_error(FastlaneCore::Interface::FastlaneError, "The origin remote isn't a RevenueCat repo on GitHub.")
     end
 
     it 'fails when there is no origin remote' do

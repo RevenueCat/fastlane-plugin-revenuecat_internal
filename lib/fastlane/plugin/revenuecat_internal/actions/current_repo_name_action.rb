@@ -15,7 +15,7 @@ module Fastlane
         }).strip
 
         match = origin_url.match(ORIGIN_URL)
-        UI.user_error!("The origin remote #{origin_url} isn't a RevenueCat repo on GitHub.") if match.nil?
+        UI.user_error!("The origin remote isn't a RevenueCat repo on GitHub.") if match.nil?
 
         match[:repo_name]
       end
