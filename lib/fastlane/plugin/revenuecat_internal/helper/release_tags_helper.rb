@@ -21,6 +21,18 @@ module Fastlane
         "#{tag_prefix}#{version}"
       end
 
+      # Newest first, shaped like the commits of GitHub's compare API.
+      def self.project_folder_commits_since_tag(tag)
+        Actions.sh('git', 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false, chdir: project_folder)
+               .split("\x1e")
+               .map(&:strip)
+               .reject(&:empty?)
+               .map do |record|
+                 sha, author_name, message = record.split("\x1f", 3)
+                 { 'sha' => sha, 'commit' => { 'author' => { 'name' => author_name }, 'message' => message } }
+               end
+      end
+
       private_class_method def self.project_folder
         fastlane_folder = FastlaneCore::FastlaneFolder.path
         fastlane_folder ? File.expand_path('..', fastlane_folder) : Dir.pwd
