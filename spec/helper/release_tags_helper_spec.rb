@@ -60,6 +60,34 @@ describe Fastlane::Helper::ReleaseTagsHelper do
   end
 
   describe '.project_folder_commits_since_tag' do
+    def stub_history(shallow:, merge_base_found:)
+      allow(Fastlane::Actions).to receive(:sh)
+        .with('git', '-C', '/repo/cordova', 'rev-parse', '--is-shallow-repository', log: false)
+        .and_return("#{shallow}\n")
+      allow(Fastlane::Actions).to receive(:sh)
+        .with('git', '-C', '/repo/cordova', 'merge-base', 'cordova/1.0.0', 'HEAD', log: false, error_callback: anything) do |*_args, **options|
+          merge_base_found ? "aaa\n" : options[:error_callback].call('')
+        end
+    end
+
+    before do
+      stub_history(shallow: false, merge_base_found: true)
+    end
+
+    it 'fails in a shallow clone' do
+      stub_history(shallow: true, merge_base_found: true)
+
+      expect { described_class.project_folder_commits_since_tag('cordova/1.0.0') }
+        .to raise_error(FastlaneCore::Interface::FastlaneError, /shallow clone/)
+    end
+
+    it 'fails when the tag and HEAD have no common history' do
+      stub_history(shallow: false, merge_base_found: false)
+
+      expect { described_class.project_folder_commits_since_tag('cordova/1.0.0') }
+        .to raise_error(FastlaneCore::Interface::FastlaneError, %r{Cannot find the history between cordova/1.0.0 and HEAD})
+    end
+
     it 'returns the commits that touch the project folder since the tag, newest first' do
       allow(Fastlane::Actions).to receive(:sh)
         .with('git', '-C', '/repo/cordova', 'log', '--format=%H%x1f%an%x1f%B%x1e', 'cordova/1.0.0..HEAD', '--', '.', log: false)
