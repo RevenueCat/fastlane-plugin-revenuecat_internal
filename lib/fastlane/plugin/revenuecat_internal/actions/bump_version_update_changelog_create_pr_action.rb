@@ -1,5 +1,6 @@
 require 'fastlane/action'
 require 'fastlane_core/configuration/config_item'
+require_relative '../helper/release_tags_helper'
 require_relative '../helper/revenuecat_internal_helper'
 require_relative '../helper/versioning_helper'
 
@@ -69,7 +70,8 @@ module Fastlane
 
         UI.important("New version is #{new_version_number}")
 
-        new_branch_name = "release/#{new_version_number}"
+        release_tag = Helper::ReleaseTagsHelper.tag_for_version(new_version_number)
+        new_branch_name = "release/#{release_tag}"
 
         Helper::RevenuecatInternalHelper.validate_local_config_status_for_bump(new_branch_name, github_pr_token)
 
@@ -114,7 +116,7 @@ module Fastlane
         unless dry_run
           Helper::RevenuecatInternalHelper.commit_changes_and_push_current_branch("Version bump for #{new_version_number}")
 
-          pr_title = "Release/#{new_version_number}"
+          pr_title = "Release #{release_tag}"
           label = 'pr:next_release'
           body = pr_body || changelog
 

@@ -154,6 +154,18 @@ describe Fastlane::Helper::VersioningHelper do
                               "* `PostReceiptDataOperation`: replaced receipt `base64` with `hash` for cache key (#2199) via Toni Rico (@tonidero)")
     end
 
+    it 'generates the same changelog from the SDK folder commits since its release tag' do
+      setup_commit_search_stubs(hashes_to_responses)
+      changelog_from_github = Fastlane::Helper::VersioningHelper.auto_generate_changelog('mock-repo-name', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      stub_release_tags('cordova/', all_existing_tags.map { |tag| "cordova/#{tag}" })
+      stub_project_folder_commits('cordova/1.11.0', get_commits_response)
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/compare/}))
+      changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog('mock-repo-name', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      expect(changelog).to eq(changelog_from_github)
+    end
+
     it 'uses owner/repo#number in changelog lines when cross_repo_pr_reference is set' do
       setup_commit_search_stubs(hashes_to_responses)
       expect_any_instance_of(Object).not_to receive(:sleep)
@@ -1299,25 +1311,57 @@ describe Fastlane::Helper::VersioningHelper do
         GIT_TAG
       end
       it 'finds latest version number' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output)
+        stub_release_tags('', git_tag_output.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number)
         expect(latest_version).to eq("5.7.1")
       end
 
       it 'finds latest prerelease version number' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output)
+        stub_release_tags('', git_tag_output.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number, include_prereleases: true)
         expect(latest_version).to eq("6.0.0-alpha.2")
       end
 
       it 'finds latest version number with build metadata' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output_with_build_metadata)
+        stub_release_tags('', git_tag_output_with_build_metadata.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number, include_prereleases: false)
         expect(latest_version).to eq("6.0.0+3.2.1")
       end
+
+      it 'finds latest version number from tags prefixed with the SDK folder' do
+        stub_release_tags('cordova/', %w[cordova/5.7.0 cordova/5.7.1 cordova/6.0.0-alpha.1])
+
+        latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number)
+        expect(latest_version).to eq("5.7.1")
+      end
+    end
+
+    describe '#latest_version_number_smaller_than' do
+      it 'finds latest version number smaller than the target from tags prefixed with the SDK folder' do
+        stub_release_tags('cordova/', %w[cordova/5.7.0 cordova/5.7.1 cordova/5.8.0])
+
+        latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number_smaller_than, '5.8.0')
+        expect(latest_version).to eq("5.7.1")
+      end
+    end
+
+    it 'determines next version from the SDK folder commits since its release tag' do
+      setup_commit_search_stubs(hashes_to_responses)
+      stub_release_tags('cordova/', %w[cordova/1.10.1 cordova/1.11.0])
+      stub_project_folder_commits('cordova/1.11.0', get_commits_response_patch)
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/compare/}))
+      next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels(
+        'mock-repo-name',
+        'mock-github-token',
+        0,
+        false,
+        nil
+      )
+      expect(next_version).to eq("1.11.1")
+      expect(type_of_bump).to eq(:patch)
     end
 
     it 'determines next version as patch correctly' do
@@ -2095,9 +2139,31 @@ describe Fastlane::Helper::VersioningHelper do
 
   def setup_tag_stubs(tags: all_existing_tags)
     allow(Fastlane::Actions).to receive(:sh).with('git fetch --tags -f')
+    stub_release_tags('', tags)
+  end
+
+  def stub_release_tags(prefix, tags)
     allow(Fastlane::Actions).to receive(:sh)
-      .with("git tag", log: false)
+      .with('git', '-C', anything, 'rev-parse', '--show-prefix', log: false)
+      .and_return("#{prefix}\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', 'tag', '--list', "#{prefix}*", log: false)
       .and_return(tags.join("\n"))
+  end
+
+  def stub_project_folder_commits(tag, commits_response)
+    git_log_output = JSON.parse(commits_response[:body])['commits'].reverse.map do |commit|
+      "#{commit['sha']}\x1f#{commit['commit']['author']['name']}\x1f#{commit['commit']['message']}\n\x1e\n"
+    end
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'rev-parse', '--is-shallow-repository', log: false)
+      .and_return("false\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'merge-base', tag, 'HEAD', log: false, error_callback: anything)
+      .and_return("cfdd80f73d8c91121313d72227b4cbe283b57c1e\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
+      .and_return(git_log_output.join)
   end
 
   def setup_commit_search_stubs(hashes_to_responses,
