@@ -345,9 +345,9 @@ module Fastlane
         { 'permission' => 'none' }
       end
 
-      def self.get_commits_since_old_version(github_token, old_version, repo_name)
+      def self.get_commits_since_old_version(github_token, old_tag, repo_name)
         commit_head = Actions::LastGitCommitAction.run({})
-        path = "/repos/RevenueCat/#{repo_name}/compare/#{old_version}...#{commit_head[:commit_hash]}"
+        path = "/repos/RevenueCat/#{repo_name}/compare/#{old_tag}...#{commit_head[:commit_hash]}"
 
         # Get all commits from previous version (tag) to HEAD
         resp = github_api_call_with_retry(server_url: 'https://api.github.com',

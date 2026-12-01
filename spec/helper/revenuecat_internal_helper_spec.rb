@@ -1,10 +1,4 @@
 describe Fastlane::Helper::RevenuecatInternalHelper do
-  # rubocop:disable Naming/AccessorMethodName
-  def get_latest_tag_command
-    "git tag | grep '^[0-9]*.[0-9]*.[0-9]*$' | sort -r --version-sort | head -n1"
-  end
-  # rubocop:enable Naming/AccessorMethodName
-
   describe '.replace_version_number' do
     require 'fileutils'
 
@@ -16,7 +10,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     before(:each) do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Dir.mkdir('./tmp_test_files')
     end
 
@@ -31,7 +25,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.11.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.11.0')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0',
         '1.12.0',
@@ -54,7 +48,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0-SNAPSHOT',
         '1.12.0',
@@ -77,7 +71,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0',
         '1.12.0-SNAPSHOT',
@@ -100,7 +94,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0+1.2.3')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0+1.2.3')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0+1.2.3',
         '1.12.0',
@@ -123,7 +117,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0',
         '1.12.0+1.2.3',
@@ -146,7 +140,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0+1.2.3')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0+1.2.3')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0+1.2.3',
         '1.12.0+1.2.4',
@@ -169,7 +163,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_without_prerelease_modifiers_4, 'Contains version: 1.11.0')
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0')
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0',
         '1.12.0',
@@ -193,7 +187,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0 and other version: 1.11.0')
 
       pattern = "Contains version: {x} and"
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0-SNAPSHOT',
         '1.12.0',
@@ -225,7 +219,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0 and other version: 1.11.0')
 
       pattern = "Contains version: {x} and"
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0',
         '1.12.0-SNAPSHOT',
@@ -248,7 +242,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'does not update files on latest stable release if new version is prerelease' do
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.11.0')
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.11.0',
         '1.12.0-SNAPSHOT',
@@ -264,7 +258,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'does not update files on latest stable release if new version is older than latest version' do
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.1.0')
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.1.0',
         '1.1.8',
@@ -280,7 +274,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'does update files on latest stable release if new version is newer than latest version' do
       File.write(file_to_update_on_latest_stable_release_5, 'Contains version: 1.2.3')
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.2.3',
         '1.2.4',
@@ -299,7 +293,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       expected_text = '<meta http-equiv="refresh" content="0; url=https://sdk.revenuecat.com/android/1.2.4/index.html" />'
 
       File.write(file_to_update_on_latest_stable_release_5, original_text)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.2.3',
         '1.2.4',
@@ -317,7 +311,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       original_text = '<meta http-equiv="refresh" content="0; url=https://sdk.revenuecat.com/android/7.10.7-SNAPSHOT/index.html" />'
 
       File.write(file_to_update_on_latest_stable_release_5, original_text)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         '1.2.3',
         '1.2.4',
@@ -339,7 +333,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       version_with_newline = "7.1.1\n"
       new_version = '7.2.0'
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('7.0.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('7.0.0')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         version_with_newline,
         new_version,
@@ -359,7 +353,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
       version_with_whitespace = "  5.1.0\n\t  "
       new_version = '  5.2.0  ' # Also test new version with whitespace
 
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('5.0.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('5.0.0')
       Fastlane::Helper::RevenuecatInternalHelper.replace_version_number(
         version_with_whitespace,
         new_version,
@@ -375,75 +369,104 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
   describe '.newer_than_or_equal_to_latest_published_version?' do
     before(:each) do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
     end
 
     it 'if no tag is returned its considered latest' do
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.0.0')).to be_truthy
     end
 
     it 'returns false if tag older than latest' do
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.0.0')).to eq(false)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.0.0+3.2.1')).to eq(false)
     end
 
     it 'returns true if tag same as latest' do
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.3')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.3+3.2.1')).to eq(true)
     end
 
     it 'returns true if tag newer than latest' do
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.4')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.3.0')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('2.0.0')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.4+3.2.1')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.3.0+3.2.1')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('2.0.0+3.2.1')).to eq(true)
     end
 
     it 'returns false if tag older than latest when latest contains build metadata' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
 
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.0.0')).to eq(false)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.0.0+1.2.3')).to eq(false)
     end
 
     it 'returns true if tag same as latest when latest contains build metadata' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
 
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.3')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.3+1.2.3')).to eq(true)
     end
 
     it 'returns true if tag newer than latest when latest contains build metadata' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
 
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.4')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.3.0')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('2.0.0')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.2.4+1.2.3')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('1.3.0+1.2.3')).to eq(true)
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.2.3+3.2.1')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.2.3+3.2.1')
       expect(Fastlane::Helper::RevenuecatInternalHelper.newer_than_or_equal_to_latest_published_version?('2.0.0+1.2.3')).to eq(true)
+    end
+  end
+
+  describe '.get_latest_published_version_number' do
+    def stub_release_tags(prefix, tags)
+      allow(Fastlane::Actions).to receive(:sh)
+        .with('git', 'rev-parse', '--show-prefix', log: false, chdir: anything)
+        .and_return("#{prefix}\n")
+      allow(Fastlane::Actions).to receive(:sh)
+        .with('git', 'tag', '--list', "#{prefix}*", log: false)
+        .and_return(tags.join("\n"))
+    end
+
+    it 'returns the latest stable version' do
+      stub_release_tags('', %w[1.9.0 1.10.0 1.11.0-beta.1 latest])
+
+      expect(described_class.send(:get_latest_published_version_number)).to eq('1.10.0')
+    end
+
+    it 'returns the latest stable version from tags prefixed with the SDK folder' do
+      stub_release_tags('cordova/', %w[cordova/1.9.0 cordova/1.10.0 cordova/1.11.0-beta.1])
+
+      expect(described_class.send(:get_latest_published_version_number)).to eq('1.10.0')
+    end
+
+    it 'returns an empty string when there are no stable versions' do
+      stub_release_tags('cordova/', %w[cordova/1.0.0-beta.1])
+
+      expect(described_class.send(:get_latest_published_version_number)).to eq('')
     end
   end
 
@@ -1156,7 +1179,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'calls GitHubHelper with appropriate parameters for non-prerelease that is newer than existing version' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.10.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.10.0')
 
       expect(Fastlane::Helper::GitHubHelper).to receive(:create_github_release).with(
         repository_name: "RevenueCat/fake-repo-name",
@@ -1182,7 +1205,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'calls GitHubHelper with appropriate parameters for non-prerelease that is exactly the latest existing version' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.11.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.11.0')
 
       # We expect make_latest to be true because the version is exactly the latest existing version
       # and create_github_release is executed right after the tag is created
@@ -1212,7 +1235,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'calls GitHubHelper with appropriate parameters for non-prerelease that is older than existing version' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.12.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.12.0')
 
       expect(Fastlane::Helper::GitHubHelper).to receive(:create_github_release).with(
         repository_name: "RevenueCat/fake-repo-name",
@@ -1238,7 +1261,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
 
     it 'calls GitHubHelper with appropriate parameters for prerelease version' do
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('')
 
       expect(Fastlane::Helper::GitHubHelper).to receive(:create_github_release).with(
         repository_name: "RevenueCat/fake-repo-name",
@@ -1265,7 +1288,7 @@ describe Fastlane::Helper::RevenuecatInternalHelper do
     it 'uses provided commitish instead of HEAD when given' do
       custom_commitish = 'custom-commit-sha-from-other-repo'
       allow(Fastlane::Actions).to receive(:sh).with("git fetch --tags -f")
-      allow(Fastlane::Actions).to receive(:sh).with(get_latest_tag_command).and_return('1.10.0')
+      allow(described_class).to receive(:get_latest_published_version_number).and_return('1.10.0')
 
       expect(Fastlane::Helper::GitHubHelper).to receive(:create_github_release).with(
         repository_name: "RevenueCat/fake-repo-name",
