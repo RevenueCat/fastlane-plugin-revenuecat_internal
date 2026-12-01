@@ -24,11 +24,29 @@ module Fastlane
         { repo_name: subject_match[:repo_name], pr_number: subject_match[:pr_number].to_i, origin_sha: origin_match[:sha] }
       end
 
-      def self.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep, base_branch)
+      # The PR's base branch isn't checked: a PR from a stack targets the branch below it, and merging
+      # as the GitOrigin-RevId commit already proves it put that commit on the mirrored branch.
+      def self.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
         return [] if github_token.nil? || github_token.empty?
 
+        repo_name = mirrored_pr_reference[:repo_name]
+        pr_number = mirrored_pr_reference[:pr_number]
         sleep(rate_limit_sleep) if rate_limit_sleep > 0
-        fetch_pr_by_number(mirrored_pr_reference[:pr_number], github_token, mirrored_pr_reference[:repo_name], expected_base: base_branch, expected_sha: mirrored_pr_reference[:origin_sha])
+        begin
+          pr_resp = github_api_call_with_retry(server_url: 'https://api.github.com',
+                                               path: "/repos/RevenueCat/#{repo_name}/pulls/#{pr_number}",
+                                               http_method: 'GET',
+                                               body: {},
+                                               api_token: github_token)
+        rescue StandardError => e
+          UI.user_error!("Cannot read RevenueCat/#{repo_name}##{pr_number}, the PR a mirrored commit comes from. Check that the GitHub token can read #{repo_name}.\n#{e.message}")
+        end
+
+        pr = JSON.parse(pr_resp[:body])
+        return [pr] if pr["merged_at"] && pr["merge_commit_sha"] == mirrored_pr_reference[:origin_sha]
+
+        UI.important("RevenueCat/#{repo_name}##{pr_number} wasn't merged as #{mirrored_pr_reference[:origin_sha]}. Looking up the commit's PR in this repo instead.")
+        []
       end
 
       def self.github_api_call_with_retry(max_retries: 3, **api_params)
