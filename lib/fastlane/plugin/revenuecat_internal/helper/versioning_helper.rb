@@ -469,7 +469,7 @@ module Fastlane
       private_class_method def self.get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
         mirrored_pr_reference = Helper::GitHubHelper.mirrored_pr_reference(commit["commit"]["message"])
         if mirrored_pr_reference
-          mirrored_items = Helper::GitHubHelper.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep, base_branch)
+          mirrored_items = Helper::GitHubHelper.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
           return [mirrored_items, "RevenueCat/#{mirrored_pr_reference[:repo_name]}"] unless mirrored_items.empty?
         end
 
