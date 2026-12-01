@@ -1,7 +1,7 @@
 describe Fastlane::Helper::ReleaseTagsHelper do
   def stub_show_prefix(prefix, folder)
     allow(Fastlane::Actions).to receive(:sh)
-      .with('git', 'rev-parse', '--show-prefix', log: false, chdir: folder)
+      .with('git', '-C', folder, 'rev-parse', '--show-prefix', log: false)
       .and_return("#{prefix}\n")
   end
 
@@ -22,11 +22,11 @@ describe Fastlane::Helper::ReleaseTagsHelper do
       expect(described_class.tag_prefix).to eq('cordova/')
     end
 
-    it 'uses the current directory when there is no fastlane folder' do
+    it 'fails when there is no fastlane folder' do
       allow(FastlaneCore::FastlaneFolder).to receive(:path).and_return(nil)
-      stub_show_prefix('cordova/', Dir.pwd)
+      expect(Fastlane::Actions).not_to receive(:sh)
 
-      expect(described_class.tag_prefix).to eq('cordova/')
+      expect { described_class.tag_prefix }.to raise_error(FastlaneCore::Interface::FastlaneError, /Cannot find the fastlane folder/)
     end
   end
 
