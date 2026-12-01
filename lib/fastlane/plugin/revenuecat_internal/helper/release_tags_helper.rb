@@ -26,7 +26,7 @@ module Fastlane
 
       # Newest first, shaped like the commits of GitHub's compare API.
       def self.project_folder_commits_since_tag(tag)
-        Actions.sh('git', 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false, chdir: project_folder)
+        Actions.sh('git', '-C', project_folder, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
                .split("\x1e")
                .map(&:strip)
                .reject(&:empty?)

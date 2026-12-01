@@ -62,7 +62,7 @@ describe Fastlane::Helper::ReleaseTagsHelper do
   describe '.project_folder_commits_since_tag' do
     it 'returns the commits that touch the project folder since the tag, newest first' do
       allow(Fastlane::Actions).to receive(:sh)
-        .with('git', 'log', '--format=%H%x1f%an%x1f%B%x1e', 'cordova/1.0.0..HEAD', '--', '.', log: false, chdir: '/repo/cordova')
+        .with('git', '-C', '/repo/cordova', 'log', '--format=%H%x1f%an%x1f%B%x1e', 'cordova/1.0.0..HEAD', '--', '.', log: false)
         .and_return("bbb\x1fJane Doe\x1ffix: something (#2)\n\nDetails\n\x1e\naaa\x1fJohn Doe\x1ffeat: other (#1)\n\x1e\n")
 
       expect(described_class.project_folder_commits_since_tag('cordova/1.0.0')).to eq(
@@ -75,7 +75,7 @@ describe Fastlane::Helper::ReleaseTagsHelper do
 
     it 'returns no commits when nothing touched the project folder' do
       allow(Fastlane::Actions).to receive(:sh)
-        .with('git', 'log', '--format=%H%x1f%an%x1f%B%x1e', 'cordova/1.0.0..HEAD', '--', '.', log: false, chdir: '/repo/cordova')
+        .with('git', '-C', '/repo/cordova', 'log', '--format=%H%x1f%an%x1f%B%x1e', 'cordova/1.0.0..HEAD', '--', '.', log: false)
         .and_return('')
 
       expect(described_class.project_folder_commits_since_tag('cordova/1.0.0')).to eq([])
