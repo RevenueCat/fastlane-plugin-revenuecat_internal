@@ -2156,6 +2156,12 @@ describe Fastlane::Helper::VersioningHelper do
       "#{commit['sha']}\x1f#{commit['commit']['author']['name']}\x1f#{commit['commit']['message']}\n\x1e\n"
     end
     allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'rev-parse', '--is-shallow-repository', log: false)
+      .and_return("false\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'merge-base', tag, 'HEAD', log: false, error_callback: anything)
+      .and_return("cfdd80f73d8c91121313d72227b4cbe283b57c1e\n")
+    allow(Fastlane::Actions).to receive(:sh)
       .with('git', '-C', anything, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
       .and_return(git_log_output.join)
   end

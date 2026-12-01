@@ -24,9 +24,11 @@ module Fastlane
         "#{tag_prefix}#{version}"
       end
 
-      # Newest first, shaped like the commits of GitHub's compare API.
+      # Newest first, shaped like the commits `GitHubHelper.get_commits_since_old_version` returns.
       def self.project_folder_commits_since_tag(tag)
-        Actions.sh('git', '-C', project_folder, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
+        folder = project_folder
+        ensure_history_reaches_tag(folder, tag)
+        Actions.sh('git', '-C', folder, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
                .split("\x1e")
                .map(&:strip)
                .reject(&:empty?)
@@ -34,6 +36,17 @@ module Fastlane
                  sha, author_name, message = record.split("\x1f", 3)
                  { 'sha' => sha, 'commit' => { 'author' => { 'name' => author_name }, 'message' => message } }
                end
+      end
+
+      # git log silently stops at a shallow boundary or a disconnected history, which would drop commits.
+      private_class_method def self.ensure_history_reaches_tag(folder, tag)
+        if Actions.sh('git', '-C', folder, 'rev-parse', '--is-shallow-repository', log: false).strip == 'true'
+          UI.user_error!("Cannot list the commits since #{tag} in a shallow clone. Fetch the full history first.")
+        end
+
+        Actions.sh('git', '-C', folder, 'merge-base', tag, 'HEAD', log: false, error_callback: lambda { |_|
+          UI.user_error!("Cannot find the history between #{tag} and HEAD to list the commits since #{tag}.")
+        })
       end
 
       private_class_method def self.project_folder
