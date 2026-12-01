@@ -1,5 +1,6 @@
 require 'fastlane/action'
 require 'fastlane_core/configuration/config_item'
+require_relative '../helper/release_tags_helper'
 require_relative '../helper/revenuecat_internal_helper'
 
 module Fastlane
@@ -33,7 +34,7 @@ module Fastlane
 
           Helper::RevenuecatInternalHelper.create_or_checkout_branch(base_branch)
 
-          changelog_update_branch_name = "changelog/#{sdk_version}"
+          changelog_update_branch_name = "changelog/#{Helper::ReleaseTagsHelper.tag_for_version(sdk_version)}"
 
           unless dry_run
             Helper::RevenuecatInternalHelper.create_new_branch_and_checkout(changelog_update_branch_name)

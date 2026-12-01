@@ -1,5 +1,6 @@
 require 'fastlane/action'
 require 'fastlane_core/configuration/config_item'
+require_relative '../helper/release_tags_helper'
 require_relative '../helper/revenuecat_internal_helper'
 require_relative '../helper/versioning_helper'
 
@@ -25,7 +26,7 @@ module Fastlane
         UI.user_error!("Version number cannot be empty") if new_version_number.strip.empty?
         UI.important("New version is #{new_version_number}")
 
-        new_branch_name = "bump-phc/#{new_version_number}"
+        new_branch_name = "bump-phc/#{Helper::ReleaseTagsHelper.tag_prefix}#{new_version_number}"
 
         if open_pr
           current_branch = Actions.git_branch
