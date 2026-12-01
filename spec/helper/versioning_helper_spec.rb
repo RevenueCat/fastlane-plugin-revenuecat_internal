@@ -154,6 +154,18 @@ describe Fastlane::Helper::VersioningHelper do
                               "* `PostReceiptDataOperation`: replaced receipt `base64` with `hash` for cache key (#2199) via Toni Rico (@tonidero)")
     end
 
+    it 'generates the same changelog from the SDK folder commits since its release tag' do
+      setup_commit_search_stubs(hashes_to_responses)
+      changelog_from_github = Fastlane::Helper::VersioningHelper.auto_generate_changelog('mock-repo-name', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      stub_release_tags('cordova/', all_existing_tags.map { |tag| "cordova/#{tag}" })
+      stub_project_folder_commits('cordova/1.11.0', get_commits_response)
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/compare/}))
+      changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog('mock-repo-name', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      expect(changelog).to eq(changelog_from_github)
+    end
+
     it 'uses owner/repo#number in changelog lines when cross_repo_pr_reference is set' do
       setup_commit_search_stubs(hashes_to_responses)
       expect_any_instance_of(Object).not_to receive(:sleep)
@@ -1336,14 +1348,11 @@ describe Fastlane::Helper::VersioningHelper do
       end
     end
 
-    it 'determines next version from the release tag prefixed with the SDK folder' do
+    it 'determines next version from the SDK folder commits since its release tag' do
       setup_commit_search_stubs(hashes_to_responses)
       stub_release_tags('cordova/', %w[cordova/1.10.1 cordova/1.11.0])
-      allow(Fastlane::Actions::LastGitCommitAction).to receive(:run)
-        .and_return(commit_hash: '6d37c766b6da55dcab67c201c93ba3d4ca538e55')
-      expect(Fastlane::Actions::GithubApiAction).to receive(:run)
-        .with(hash_including(path: "/repos/RevenueCat/mock-repo-name/compare/cordova/1.11.0...6d37c766b6da55dcab67c201c93ba3d4ca538e55"))
-        .and_return(get_commits_response_patch)
+      stub_project_folder_commits('cordova/1.11.0', get_commits_response_patch)
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/compare/}))
       next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels(
         'mock-repo-name',
         'mock-github-token',
@@ -2140,6 +2149,21 @@ describe Fastlane::Helper::VersioningHelper do
     allow(Fastlane::Actions).to receive(:sh)
       .with('git', 'tag', '--list', "#{prefix}*", log: false)
       .and_return(tags.join("\n"))
+  end
+
+  def stub_project_folder_commits(tag, commits_response)
+    git_log_output = JSON.parse(commits_response[:body])['commits'].reverse.map do |commit|
+      "#{commit['sha']}\x1f#{commit['commit']['author']['name']}\x1f#{commit['commit']['message']}\n\x1e\n"
+    end
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'rev-parse', '--is-shallow-repository', log: false)
+      .and_return("false\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'merge-base', tag, 'HEAD', log: false, error_callback: anything)
+      .and_return("cfdd80f73d8c91121313d72227b4cbe283b57c1e\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
+      .and_return(git_log_output.join)
   end
 
   def setup_commit_search_stubs(hashes_to_responses,

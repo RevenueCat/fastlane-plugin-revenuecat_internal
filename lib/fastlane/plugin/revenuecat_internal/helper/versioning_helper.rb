@@ -43,7 +43,7 @@ module Fastlane
         old_version = latest_version_number(include_prereleases: include_prereleases, current_version: current_version)
         UI.important("Determining next version after #{old_version}")
 
-        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, Helper::ReleaseTagsHelper.tag_for_version(old_version), repo_name)
+        commits = commits_since_version(github_token, old_version, repo_name)
 
         type_of_bump = get_type_of_bump_from_commits(commits, github_token, rate_limit_sleep, repo_name, fallback_pr_lookup: fallback_pr_lookup)
 
@@ -74,7 +74,7 @@ module Fastlane
         old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
         UI.important("Auto-generating changelog since #{old_version}")
 
-        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, Helper::ReleaseTagsHelper.tag_for_version(old_version), repo_name)
+        commits = commits_since_version(github_token, old_version, repo_name)
 
         changelog_sections = empty_changelog_sections
 
@@ -262,6 +262,15 @@ module Fastlane
         end
 
         true
+      end
+
+      private_class_method def self.commits_since_version(github_token, old_version, repo_name)
+        if Helper::ReleaseTagsHelper.tag_prefix.empty?
+          Helper::GitHubHelper.get_commits_since_old_version(github_token, old_version, repo_name)
+        else
+          # The monorepo history has every SDK's commits, too many for GitHub's compare API.
+          Helper::ReleaseTagsHelper.project_folder_commits_since_tag(Helper::ReleaseTagsHelper.tag_for_version(old_version))
+        end
       end
 
       private_class_method def self.latest_version_number(include_prereleases: false, current_version: nil)
