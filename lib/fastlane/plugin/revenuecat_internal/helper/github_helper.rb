@@ -11,6 +11,25 @@ module Fastlane
   module Helper
     class GitHubHelper # rubocop:disable Metrics/ClassLength
       SUPPORTED_PR_LABELS = (%w[breaking build ci docs feat fix perf revenuecatui refactor style test next_release dependencies phc_dependencies force_minor force_patch revenuecatui changelog_ignore].map { |label| "pr:#{label}" }).to_set
+      MIRRORED_PR_REFERENCE = %r{\(RevenueCat/(?<repo_name>[\w.-]+)#(?<pr_number>\d+)\)\s*\z}
+      MIRRORED_ORIGIN_SHA = /^GitOrigin-RevId: (?<sha>[0-9a-f]{40})$/
+
+      # Commits mirrored into the SDK monorepo by Copybara keep the PR of the repo they come from in
+      # their subject, (RevenueCat/<repo_name>#<number>), and that repo's commit in a GitOrigin-RevId trailer.
+      def self.mirrored_pr_reference(commit_message)
+        subject_match = commit_message.to_s.lines.first.to_s.strip.match(MIRRORED_PR_REFERENCE)
+        origin_match = commit_message.to_s.match(MIRRORED_ORIGIN_SHA)
+        return nil unless subject_match && origin_match
+
+        { repo_name: subject_match[:repo_name], pr_number: subject_match[:pr_number].to_i, origin_sha: origin_match[:sha] }
+      end
+
+      def self.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep, base_branch)
+        return [] if github_token.nil? || github_token.empty?
+
+        sleep(rate_limit_sleep) if rate_limit_sleep > 0
+        fetch_pr_by_number(mirrored_pr_reference[:pr_number], github_token, mirrored_pr_reference[:repo_name], expected_base: base_branch, expected_sha: mirrored_pr_reference[:origin_sha])
+      end
 
       def self.github_api_call_with_retry(max_retries: 3, **api_params)
         retries = 0

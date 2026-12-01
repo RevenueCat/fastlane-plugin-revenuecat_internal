@@ -472,6 +472,55 @@ describe Fastlane::Helper::GitHubHelper do
     end
   end
 
+  describe '.mirrored_pr_reference' do
+    let(:origin_sha) { '48d3b54ddb5fa14334adfbe2277b8a35ec3abbd6' }
+
+    it 'reads the PR and the commit of the repo the commit was mirrored from' do
+      message = "docs: rewrite the README (RevenueCat/cordova-plugin-purchases_internal#40)\n\nGitOrigin-RevId: #{origin_sha}\n"
+
+      expect(described_class.mirrored_pr_reference(message)).to eq(
+        repo_name: 'cordova-plugin-purchases_internal', pr_number: 40, origin_sha: origin_sha
+      )
+    end
+
+    it 'is nil without a GitOrigin-RevId trailer' do
+      expect(described_class.mirrored_pr_reference('docs: rewrite the README (RevenueCat/cordova-plugin-purchases_internal#40)')).to be_nil
+    end
+
+    it 'is nil without a PR of another repo in the subject' do
+      expect(described_class.mirrored_pr_reference("docs: rewrite the README (#40)\n\nGitOrigin-RevId: #{origin_sha}")).to be_nil
+    end
+  end
+
+  describe '.get_mirrored_pr_items' do
+    let(:origin_sha) { '48d3b54ddb5fa14334adfbe2277b8a35ec3abbd6' }
+    let(:mirrored_pr_reference) { { repo_name: 'cordova-plugin-purchases_internal', pr_number: 40, origin_sha: origin_sha } }
+
+    def stub_internal_pr(merge_commit_sha)
+      allow(described_class).to receive(:github_api_call_with_retry)
+        .with(hash_including(path: '/repos/RevenueCat/cordova-plugin-purchases_internal/pulls/40'))
+        .and_return(body: { 'number' => 40, 'merged_at' => '2026-11-30T10:00:00Z', 'merge_commit_sha' => merge_commit_sha, 'base' => { 'ref' => 'main' } }.to_json)
+    end
+
+    it 'returns the PR of the repo the commit was mirrored from' do
+      stub_internal_pr(origin_sha)
+
+      expect(described_class.get_mirrored_pr_items(mirrored_pr_reference, 'mock-github-token', 0, 'main').map { |pr| pr['number'] }).to eq([40])
+    end
+
+    it 'returns no PRs when that PR was not merged as the mirrored commit' do
+      stub_internal_pr('0000000000000000000000000000000000000000')
+
+      expect(described_class.get_mirrored_pr_items(mirrored_pr_reference, 'mock-github-token', 0, 'main')).to eq([])
+    end
+
+    it 'returns no PRs without a GitHub token' do
+      expect(described_class).not_to receive(:github_api_call_with_retry)
+
+      expect(described_class.get_mirrored_pr_items(mirrored_pr_reference, '', 0, 'main')).to eq([])
+    end
+  end
+
   describe '.extract_pr_number_from_commit_message' do
     it 'extracts PR number from standard squash merge message' do
       result = Fastlane::Helper::GitHubHelper.send(

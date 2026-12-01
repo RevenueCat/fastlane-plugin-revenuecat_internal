@@ -166,6 +166,26 @@ describe Fastlane::Helper::VersioningHelper do
       expect(changelog).to eq(changelog_from_github)
     end
 
+    it 'attributes commits mirrored into the monorepo to the PRs of the repo they come from' do
+      allow(Fastlane::Actions).to receive(:sh).with('git fetch --tags -f')
+      stub_release_tags('cordova/', %w[cordova/1.11.0])
+      stub_mirrored_commits('cordova/1.11.0', [
+                              mirrored_commit('feat: add a thing (RevenueCat/cordova-plugin-purchases_internal#40)', 'Jane Doe', '1111111111111111111111111111111111111111'),
+                              mirrored_commit('fix: fix a thing (RevenueCat/cordova-plugin-purchases_internal#41)', 'John Doe', '2222222222222222222222222222222222222222')
+                            ])
+      stub_mirrored_pr(40, 'feat: add a thing', 'janedoe', 'pr:feat', '1111111111111111111111111111111111111111')
+      stub_mirrored_pr(41, 'fix: fix a thing', 'johndoe', 'pr:fix', '2222222222222222222222222222222222222222')
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/search/issues}))
+
+      changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog('purchases', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      expect(changelog).to eq("## RevenueCat SDK\n" \
+                              "### ✨ New Features\n" \
+                              "* feat: add a thing (RevenueCat/cordova-plugin-purchases_internal#40) via Jane Doe (@janedoe)\n" \
+                              "### 🐞 Bugfixes\n" \
+                              "* fix: fix a thing (RevenueCat/cordova-plugin-purchases_internal#41) via John Doe (@johndoe)")
+    end
+
     it 'uses owner/repo#number in changelog lines when cross_repo_pr_reference is set' do
       setup_commit_search_stubs(hashes_to_responses)
       expect_any_instance_of(Object).not_to receive(:sleep)
@@ -1364,6 +1384,19 @@ describe Fastlane::Helper::VersioningHelper do
       expect(type_of_bump).to eq(:patch)
     end
 
+    it 'determines next version from the PRs that commits mirrored into the monorepo come from' do
+      stub_release_tags('cordova/', %w[cordova/1.11.0])
+      stub_mirrored_commits('cordova/1.11.0', [
+                              mirrored_commit('feat: add a thing (RevenueCat/cordova-plugin-purchases_internal#40)', 'Jane Doe', '1111111111111111111111111111111111111111')
+                            ])
+      stub_mirrored_pr(40, 'feat: add a thing', 'janedoe', 'pr:feat', '1111111111111111111111111111111111111111')
+
+      next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels('purchases', 'mock-github-token', 0, false, nil)
+
+      expect(next_version).to eq("1.12.0")
+      expect(type_of_bump).to eq(:minor)
+    end
+
     it 'determines next version as patch correctly' do
       setup_commit_search_stubs(hashes_to_responses)
       mock_commits_since_last_release('6d37c766b6da55dcab67c201c93ba3d4ca538e55', get_commits_response_patch)
@@ -2164,6 +2197,21 @@ describe Fastlane::Helper::VersioningHelper do
     allow(Fastlane::Actions).to receive(:sh)
       .with('git', '-C', anything, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
       .and_return(git_log_output.join)
+  end
+
+  def mirrored_commit(subject, author_name, origin_sha)
+    { 'sha' => origin_sha.tr('12', 'ab'), 'commit' => { 'author' => { 'name' => author_name }, 'message' => "#{subject}\n\nGitOrigin-RevId: #{origin_sha}" } }
+  end
+
+  def stub_mirrored_commits(tag, commits)
+    allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:project_folder_commits_since_tag).with(tag).and_return(commits)
+  end
+
+  def stub_mirrored_pr(number, title, login, label, merge_commit_sha)
+    allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+      .with(hash_including(path: "/repos/RevenueCat/cordova-plugin-purchases_internal/pulls/#{number}"))
+      .and_return(body: { 'number' => number, 'title' => title, 'user' => { 'login' => login }, 'labels' => [{ 'name' => label }],
+                          'merged_at' => '2026-11-30T10:00:00Z', 'merge_commit_sha' => merge_commit_sha, 'base' => { 'ref' => 'main' } }.to_json)
   end
 
   def setup_commit_search_stubs(hashes_to_responses,
