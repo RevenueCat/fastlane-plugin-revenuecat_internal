@@ -38,7 +38,8 @@ module Fastlane
                end
       end
 
-      # git log silently stops at a shallow boundary or a disconnected history, which would drop commits.
+      # git log silently lists too few commits in a shallow clone, and the whole history when the tag
+      # isn't connected to HEAD.
       private_class_method def self.ensure_history_reaches_tag(folder, tag)
         if Actions.sh('git', '-C', folder, 'rev-parse', '--is-shallow-repository', log: false).strip == 'true'
           UI.user_error!("Cannot list the commits since #{tag} in a shallow clone. Fetch the full history first.")
