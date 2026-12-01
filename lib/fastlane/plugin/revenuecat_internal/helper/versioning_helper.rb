@@ -2,6 +2,7 @@ require 'fastlane_core/ui/ui'
 require 'fastlane/action'
 require 'fastlane/actions/github_api'
 require_relative 'github_helper'
+require_relative 'release_tags_helper'
 require_relative 'update_hybrids_versions_file_helper'
 require_relative '../constants'
 
@@ -42,7 +43,7 @@ module Fastlane
         old_version = latest_version_number(include_prereleases: include_prereleases, current_version: current_version)
         UI.important("Determining next version after #{old_version}")
 
-        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, old_version, repo_name)
+        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, Helper::ReleaseTagsHelper.tag_for_version(old_version), repo_name)
 
         type_of_bump = get_type_of_bump_from_commits(commits, github_token, rate_limit_sleep, repo_name, fallback_pr_lookup: fallback_pr_lookup)
 
@@ -73,7 +74,7 @@ module Fastlane
         old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
         UI.important("Auto-generating changelog since #{old_version}")
 
-        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, old_version, repo_name)
+        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, Helper::ReleaseTagsHelper.tag_for_version(old_version), repo_name)
 
         changelog_sections = empty_changelog_sections
 
@@ -264,10 +265,8 @@ module Fastlane
       end
 
       private_class_method def self.latest_version_number(include_prereleases: false, current_version: nil)
-        tags = Actions
-               .sh("git tag", log: false)
-               .strip
-               .split("\n")
+        tags = Helper::ReleaseTagsHelper
+               .versions
                .select do |tag|
                  version, metadata = tag.split(DELIMITER_BUILD_METADATA)
                  Gem::Version.correct?(version) && (metadata.nil? || is_build_metadata(metadata))
@@ -296,10 +295,8 @@ module Fastlane
           UI.user_error!("Invalid target tag: #{target_tag}")
         end
 
-        tags = Actions
-               .sh("git tag", log: false)
-               .strip
-               .split("\n")
+        tags = Helper::ReleaseTagsHelper
+               .versions
                .select do |tag|
                  version, metadata = tag.split(DELIMITER_BUILD_METADATA)
                  Gem::Version.correct?(version) && (metadata.nil? || is_build_metadata(metadata))

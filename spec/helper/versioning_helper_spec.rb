@@ -1299,25 +1299,60 @@ describe Fastlane::Helper::VersioningHelper do
         GIT_TAG
       end
       it 'finds latest version number' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output)
+        stub_release_tags('', git_tag_output.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number)
         expect(latest_version).to eq("5.7.1")
       end
 
       it 'finds latest prerelease version number' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output)
+        stub_release_tags('', git_tag_output.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number, include_prereleases: true)
         expect(latest_version).to eq("6.0.0-alpha.2")
       end
 
       it 'finds latest version number with build metadata' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output_with_build_metadata)
+        stub_release_tags('', git_tag_output_with_build_metadata.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number, include_prereleases: false)
         expect(latest_version).to eq("6.0.0+3.2.1")
       end
+
+      it 'finds latest version number from tags prefixed with the SDK folder' do
+        stub_release_tags('cordova/', %w[cordova/5.7.0 cordova/5.7.1 cordova/6.0.0-alpha.1])
+
+        latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number)
+        expect(latest_version).to eq("5.7.1")
+      end
+    end
+
+    describe '#latest_version_number_smaller_than' do
+      it 'finds latest version number smaller than the target from tags prefixed with the SDK folder' do
+        stub_release_tags('cordova/', %w[cordova/5.7.0 cordova/5.7.1 cordova/5.8.0])
+
+        latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number_smaller_than, '5.8.0')
+        expect(latest_version).to eq("5.7.1")
+      end
+    end
+
+    it 'determines next version from the release tag prefixed with the SDK folder' do
+      setup_commit_search_stubs(hashes_to_responses)
+      stub_release_tags('cordova/', %w[cordova/1.10.1 cordova/1.11.0])
+      allow(Fastlane::Actions::LastGitCommitAction).to receive(:run)
+        .and_return(commit_hash: '6d37c766b6da55dcab67c201c93ba3d4ca538e55')
+      expect(Fastlane::Actions::GithubApiAction).to receive(:run)
+        .with(hash_including(path: "/repos/RevenueCat/mock-repo-name/compare/cordova/1.11.0...6d37c766b6da55dcab67c201c93ba3d4ca538e55"))
+        .and_return(get_commits_response_patch)
+      next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels(
+        'mock-repo-name',
+        'mock-github-token',
+        0,
+        false,
+        nil
+      )
+      expect(next_version).to eq("1.11.1")
+      expect(type_of_bump).to eq(:patch)
     end
 
     it 'determines next version as patch correctly' do
@@ -2095,8 +2130,15 @@ describe Fastlane::Helper::VersioningHelper do
 
   def setup_tag_stubs(tags: all_existing_tags)
     allow(Fastlane::Actions).to receive(:sh).with('git fetch --tags -f')
+    stub_release_tags('', tags)
+  end
+
+  def stub_release_tags(prefix, tags)
     allow(Fastlane::Actions).to receive(:sh)
-      .with("git tag", log: false)
+      .with('git', '-C', anything, 'rev-parse', '--show-prefix', log: false)
+      .and_return("#{prefix}\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', 'tag', '--list', "#{prefix}*", log: false)
       .and_return(tags.join("\n"))
   end
 

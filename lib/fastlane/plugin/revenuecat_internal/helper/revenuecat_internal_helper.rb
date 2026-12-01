@@ -9,6 +9,7 @@ require 'fastlane/actions/reset_git_repo'
 require 'fastlane/actions/slack'
 require_relative 'versioning_helper'
 require_relative 'github_helper'
+require_relative 'release_tags_helper'
 
 module Fastlane
   UI = FastlaneCore::UI unless Fastlane.const_defined?(:UI)
@@ -414,7 +415,7 @@ module Fastlane
 
       # rubocop:disable Naming/AccessorMethodName
       private_class_method def self.get_latest_published_version_number
-        Actions.sh("git tag | grep '^[0-9]*\.[0-9]*\.[0-9]*$' | sort -r --version-sort | head -n1")
+        Helper::ReleaseTagsHelper.versions.grep(/\A\d+\.\d+\.\d+\z/).max_by { |version| Gem::Version.new(version) }.to_s
       end
       # rubocop:enable Naming/AccessorMethodName
     end
