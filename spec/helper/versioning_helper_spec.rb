@@ -2144,7 +2144,7 @@ describe Fastlane::Helper::VersioningHelper do
 
   def stub_release_tags(prefix, tags)
     allow(Fastlane::Actions).to receive(:sh)
-      .with('git', 'rev-parse', '--show-prefix', log: false, chdir: anything)
+      .with('git', '-C', anything, 'rev-parse', '--show-prefix', log: false)
       .and_return("#{prefix}\n")
     allow(Fastlane::Actions).to receive(:sh)
       .with('git', 'tag', '--list', "#{prefix}*", log: false)
