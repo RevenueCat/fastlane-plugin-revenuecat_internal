@@ -1,5 +1,6 @@
 require 'fastlane/action'
 require 'fastlane_core/configuration/config_item'
+require_relative '../helper/release_tags_helper'
 require_relative '../helper/revenuecat_internal_helper'
 
 module Fastlane
@@ -18,7 +19,7 @@ module Fastlane
         end
 
         next_version_snapshot = Helper::RevenuecatInternalHelper.calculate_next_snapshot_version(previous_version_number)
-        new_branch_name = "bump/#{next_version_snapshot}"
+        new_branch_name = "bump/#{Helper::ReleaseTagsHelper.tag_for_version(next_version_snapshot)}"
         label = 'pr:next_release'
 
         Helper::RevenuecatInternalHelper.validate_local_config_status_for_bump(new_branch_name, github_pr_token)

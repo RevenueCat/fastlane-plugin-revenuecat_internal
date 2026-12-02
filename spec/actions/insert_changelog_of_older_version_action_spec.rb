@@ -10,6 +10,34 @@ describe Fastlane::Actions::InsertChangelogOfOlderVersionAction do
     let(:changelog_update_branch_name) { "changelog/#{sdk_version}" }
     let(:changelog_content) { "## 1.10.0\n* Bug fixes\n* Performance improvements" }
 
+    before do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('')
+    end
+
+    it 'names the changelog branch after the SDK folder' do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('ios/')
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:older_than_latest_published_version?).and_return(true)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:is_git_repo_dirty).and_return(false)
+      allow(Fastlane::Actions).to receive(:git_branch).and_return(current_branch)
+      allow(File).to receive(:read).with(changelog_latest_path).and_return(changelog_content)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_or_checkout_branch)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:insert_old_version_changelog_in_current_branch)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:commit_changes_and_push_current_branch)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_new_branch_and_checkout)
+        .with('changelog/ios/1.10.0')
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
+        .with("Changelog update for #{sdk_version}", changelog_content, repo_name, base_branch, 'changelog/ios/1.10.0', github_pr_token, labels: ["pr:other", "pr:changelog_ignore"])
+
+      Fastlane::Actions::InsertChangelogOfOlderVersionAction.run(
+        sdk_version: sdk_version,
+        changelog_path: changelog_path,
+        changelog_latest_path: changelog_latest_path,
+        repo_name: repo_name,
+        base_branch: base_branch,
+        github_pr_token: github_pr_token
+      )
+    end
+
     it 'skips changelog insertion when version is not older than latest published version' do
       allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:older_than_latest_published_version?)
         .with(sdk_version)

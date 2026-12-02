@@ -14,6 +14,34 @@ describe Fastlane::Actions::BumpPhcVersionAction do
     let(:new_branch_name) { 'bump-phc/1.13.0' }
     let(:labels) { ['pr:phc_dependencies'] }
 
+    before do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('')
+    end
+
+    it 'names the bump branch after the SDK folder' do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('cordova/')
+      allow(FastlaneCore::UI).to receive(:interactive?).and_return(false)
+      allow(Fastlane::Actions).to receive(:git_branch).and_return(base_branch)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:replace_version_number)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:commit_changes_and_push_current_branch)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:validate_local_config_status_for_bump)
+        .with('bump-phc/cordova/1.13.0', mock_github_pr_token)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_new_branch_and_checkout)
+        .with('bump-phc/cordova/1.13.0')
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
+        .with(anything, anything, mock_repo_name, base_branch, 'bump-phc/cordova/1.13.0', mock_github_pr_token, labels: labels, team_reviewers: [], enable_auto_merge: false, slack_url: nil)
+
+      Fastlane::Actions::BumpPhcVersionAction.run(
+        current_version: current_version,
+        next_version: new_version,
+        repo_name: mock_repo_name,
+        github_pr_token: mock_github_pr_token,
+        github_token: mock_github_token,
+        files_to_update: {},
+        open_pr: true
+      )
+    end
+
     it 'fails if version is invalid' do
       allow(FastlaneCore::UI).to receive(:interactive?).and_return(true)
       allow(FastlaneCore::UI).to receive(:confirm).with(anything).and_return(true)

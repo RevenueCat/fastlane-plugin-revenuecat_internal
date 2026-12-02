@@ -9,6 +9,31 @@ describe Fastlane::Actions::CreateNextSnapshotVersionAction do
     let(:new_branch_name) { 'bump/1.13.0-SNAPSHOT' }
     let(:labels) { ['pr:next_release'] }
 
+    before do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('')
+    end
+
+    it 'names the bump branch after the SDK folder' do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('android/')
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:calculate_next_snapshot_version).and_return(next_version)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:replace_version_number)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:commit_changes_and_push_current_branch)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:validate_local_config_status_for_bump)
+        .with('bump/android/1.13.0-SNAPSHOT', github_pr_token)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_new_branch_and_checkout)
+        .with('bump/android/1.13.0-SNAPSHOT')
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
+        .with('Prepare next version: 1.13.0-SNAPSHOT', nil, repo_name, base_branch, 'bump/android/1.13.0-SNAPSHOT', github_pr_token, labels: labels, enable_auto_merge: true)
+
+      Fastlane::Actions::CreateNextSnapshotVersionAction.run(
+        current_version: current_version,
+        repo_name: repo_name,
+        github_pr_token: github_pr_token,
+        files_to_update: {},
+        files_to_update_without_prerelease_modifiers: {}
+      )
+    end
+
     it 'calls all the appropriate methods with appropriate parameters' do
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:validate_local_config_status_for_bump)
         .with("bump/#{next_version}", github_pr_token)
