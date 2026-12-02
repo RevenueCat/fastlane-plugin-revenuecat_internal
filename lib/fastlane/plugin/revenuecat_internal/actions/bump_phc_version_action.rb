@@ -26,7 +26,7 @@ module Fastlane
         UI.user_error!("Version number cannot be empty") if new_version_number.strip.empty?
         UI.important("New version is #{new_version_number}")
 
-        new_branch_name = "bump-phc/#{Helper::ReleaseTagsHelper.tag_prefix}#{new_version_number}"
+        new_branch_name = "bump-phc/#{Helper::ReleaseTagsHelper.tag_for_version(new_version_number)}"
 
         if open_pr
           current_branch = Actions.git_branch
