@@ -84,8 +84,7 @@ module Fastlane
           name = commit["commit"]["author"]["name"]
 
           sha = commit["sha"]
-          fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
-          items = Helper::GitHubHelper.get_pr_resp_items_for_sha(sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message)
+          items, mirrored_repo_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
 
           case items.size
           when 1
@@ -95,7 +94,7 @@ module Fastlane
             next if filter_labels && (all_labels & filter_labels.map(&:downcase).to_set).empty?
             next if exclude_labels && !(all_labels & exclude_labels.map(&:downcase).to_set).empty?
 
-            entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, cross_repo_pr_reference)
+            entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, mirrored_repo_reference || cross_repo_pr_reference)
             next if entry.nil?
 
             if all_labels.include?("pr:phc_dependencies") && last_phc_dep_entry.nil?
@@ -465,10 +464,22 @@ module Fastlane
         type_of_bump
       end
 
+      # Returns the PRs that put +commit+ on +base_branch+, and the "owner/repo" to reference them
+      # with when they belong to the repo the commit was mirrored from (nil otherwise).
+      private_class_method def self.get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
+        mirrored_pr_reference = Helper::GitHubHelper.mirrored_pr_reference(commit["commit"]["message"])
+        if mirrored_pr_reference
+          mirrored_items = Helper::GitHubHelper.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
+          return [mirrored_items, "RevenueCat/#{mirrored_pr_reference[:repo_name]}"] unless mirrored_items.empty?
+        end
+
+        fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
+        [Helper::GitHubHelper.get_pr_resp_items_for_sha(commit["sha"], github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message), nil]
+      end
+
       private_class_method def self.get_type_of_bump_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
         sha = commit["sha"]
-        fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
-        items = Helper::GitHubHelper.get_pr_resp_items_for_sha(sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message)
+        items, = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
 
         if items.size == 0
           UI.important("There is no pull request associated with #{sha}")
