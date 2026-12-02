@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.3.1...v0.4.0) (2026-12-02)
+
+
+### Added
+
+* add create_release_tag to tag releases with the SDK folder ([#192](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/192)) ([92e2b0d](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/92e2b0d218848f689a6403280967dc68f258f7da))
+* add current_repo_name to read the repo name from the origin remote ([#189](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/189)) ([f6d60d9](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/f6d60d90d442baf377b8edbe0580d950b27eaa6c))
+* attribute commits mirrored into the monorepo to their original PRs ([#187](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/187)) ([b7b7798](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/b7b7798eff12a78d99fb0dfcb1587b453eb5f458))
+* name bump and changelog branches after the SDK folder ([#188](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/188)) ([b3f4678](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/b3f4678e23d894b62d823d34a6dc2109608ecf05))
+* name release branches and PRs after the release tag ([#185](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/185)) ([0a6575c](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/0a6575c46d0de6ee6398aa68209945819f66ff12))
+* read release tags prefixed with the SDK folder in the monorepo ([#183](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/183)) ([8b601fe](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/8b601fe1cd40925a6bc6d64b14b6aa4bd4228743))
+* use only the SDK folder's commits for changelogs in the monorepo ([#184](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/184)) ([07670dc](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/07670dc150607971a7f3f23a31dd799c1a954601))
+
 ## [0.3.1](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.3.0...v0.3.1) (2026-11-23)
 
 
