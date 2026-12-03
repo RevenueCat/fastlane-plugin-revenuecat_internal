@@ -46,7 +46,7 @@ module Fastlane
         title, external_credit = external_contribution(entry.title, verified_pr)
         pr_number = verified_pr&.dig('number')
         if pr_number.kind_of?(Integer) && pr_number.positive?
-          internal_pr = " (#{pull_request_link(@internal_repo, pr_number)})"
+          internal_pr = " (#{pull_request_link(entry.pull_request_repo || @internal_repo, pr_number)})"
         end
 
         title = markdown_text(title, preserve_code: true) unless entry.title_is_markdown

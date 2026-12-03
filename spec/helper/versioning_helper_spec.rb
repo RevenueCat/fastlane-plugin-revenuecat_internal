@@ -1254,6 +1254,25 @@ describe Fastlane::Helper::VersioningHelper do
       end
     end
 
+    context 'with a commit mirrored into the monorepo' do
+      let(:origin_sha) { '1' * 40 }
+      let(:public_sha) { 'd' * 40 }
+
+      before do
+        mirrored = mirrored_commit('fix: fix a thing (RevenueCat/cordova-plugin-purchases_internal#41)', 'John Doe', origin_sha)
+        allow(Fastlane::Helper::GitHubHelper).to receive(:get_commits_since_old_version).with(github_token, '1.1.0', repo_name).and_return([mirrored])
+        stub_mirrored_pr(41, 'fix: fix a thing', 'johndoe', 'pr:fix', origin_sha)
+        allow(Open3).to receive(:capture3).and_return(["#{public_sha}\t#{origin_sha}\0", '', instance_double(Process::Status, success?: true)])
+      end
+
+      it 'links the public commit exported from the internal commit and the PR of the internal repo' do
+        expect(linked_changelogs[:with_pr_references]).to eq(
+          "## RevenueCat SDK\n### 🐞 Bugfixes\n* fix: fix a thing ([`ddddddd`](https://github.com/RevenueCat/purchases/commit/#{public_sha})) via John Doe (@johndoe) " \
+          "([RevenueCat/cordova-plugin-purchases_internal#41](https://github.com/RevenueCat/cordova-plugin-purchases_internal/pull/41))"
+        )
+      end
+    end
+
     it 'uses the target release tag for an explicitly allowlisted commit without a public SHA' do
       allow(Open3).to receive(:capture3).and_return(['', '', instance_double(Process::Status, success?: true)])
 

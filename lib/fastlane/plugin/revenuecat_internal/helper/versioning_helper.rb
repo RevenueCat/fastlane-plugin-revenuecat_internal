@@ -28,7 +28,7 @@ module Fastlane
     class VersioningHelper
       # This assumes all hybrids have the same format in the VERSIONS.md.
       # When doing .gsub(/[[:space:]]/, '').split('|'), the first item is "", that's why the indexes here start with 1
-      ChangelogEntry = Struct.new(:title, :pr_reference, :attribution, :source_sha, :pull_request, :extra_notes, :title_is_markdown, :verified_pull_request) do
+      ChangelogEntry = Struct.new(:title, :pr_reference, :attribution, :source_sha, :pull_request, :extra_notes, :title_is_markdown, :verified_pull_request, :pull_request_repo) do
         def line(include_pr_reference: true)
           reference = " (#{pr_reference})" if include_pr_reference && pr_reference
           "* #{title}#{reference}#{attribution}#{extra_notes}"
@@ -100,7 +100,7 @@ module Fastlane
 
           sha = commit["sha"]
           message = commit["commit"]["message"].lines.first.to_s.strip
-          items, mirrored_repo_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
+          items, mirrored_pr_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
           if links && items.empty?
             recovered_pr = GitHubHelper.recover_changelog_pr(message, sha, "RevenueCat/#{repo_name}", base_branch, github_token)
             items = [recovered_pr] if recovered_pr
@@ -114,10 +114,20 @@ module Fastlane
             next if filter_labels && (all_labels & filter_labels.map(&:downcase).to_set).empty?
             next if exclude_labels && !(all_labels & exclude_labels.map(&:downcase).to_set).empty?
 
-            entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, mirrored_repo_reference || cross_repo_pr_reference, sha)
-            next if entry.nil?
+            if mirrored_pr_reference
+              mirrored_repo = "RevenueCat/#{mirrored_pr_reference[:repo_name]}"
+              # Public commits name the internal commit they were exported from, and get_mirrored_pr_items checked that the PR merged as it.
+              entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, mirrored_repo, mirrored_pr_reference[:origin_sha])
+              next if entry.nil?
 
-            entry.verified_pull_request = recovered_pr
+              entry.verified_pull_request = item
+              entry.pull_request_repo = mirrored_repo
+            else
+              entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, cross_repo_pr_reference, sha)
+              next if entry.nil?
+
+              entry.verified_pull_request = recovered_pr
+            end
             if all_labels.include?("pr:phc_dependencies") && last_phc_dep_entry.nil?
               last_phc_dep_entry = entry
             end
@@ -490,13 +500,13 @@ module Fastlane
         type_of_bump
       end
 
-      # Returns the PRs that put +commit+ on +base_branch+, and the "owner/repo" to reference them
-      # with when they belong to the repo the commit was mirrored from (nil otherwise).
+      # Returns the PRs that put +commit+ on +base_branch+, and the commit's mirrored_pr_reference when
+      # they belong to the repo the commit was mirrored from (nil otherwise).
       private_class_method def self.get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
         mirrored_pr_reference = Helper::GitHubHelper.mirrored_pr_reference(commit["commit"]["message"])
         if mirrored_pr_reference
           mirrored_items = Helper::GitHubHelper.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
-          return [mirrored_items, "RevenueCat/#{mirrored_pr_reference[:repo_name]}"] unless mirrored_items.empty?
+          return [mirrored_items, mirrored_pr_reference] unless mirrored_items.empty?
         end
 
         fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
