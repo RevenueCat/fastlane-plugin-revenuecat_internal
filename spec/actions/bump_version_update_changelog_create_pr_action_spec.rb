@@ -301,7 +301,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
         .and_return(linked_changelog)
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:write_changelog).with(linked_changelog, mock_changelog_latest_path)
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("Release/1.13.0", "#{linked_changelog}\n", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("Release 1.13.0", "#{linked_changelog}\n", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
 
       Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
         current_version: current_version,
@@ -358,7 +358,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
 
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:attach_changelog_to_main)
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
-        .with("Release/1.13.0", "#{expected_notes}\n", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("Release 1.13.0", "#{expected_notes}\n", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
     end
 
     it 'fails if selected no during prompt validating current branch' do

@@ -1179,7 +1179,7 @@ describe Fastlane::Helper::VersioningHelper do
     let(:hybrid_common_version) { '4.5.3' }
 
     before do
-      allow(Fastlane::Actions).to receive(:sh).with('git fetch --tags -f')
+      setup_tag_stubs(tags: [])
       allow(described_class).to receive(:latest_version_number_smaller_than).with('1.2.0', include_prereleases: false).and_return('1.1.0')
       allow(Fastlane::Helper::GitHubHelper).to receive(:get_commits_since_old_version).with(github_token, '1.1.0', repo_name).and_return([commit])
       allow(Fastlane::Helper::GitHubHelper).to receive(:get_pr_resp_items_for_sha)
