@@ -3,6 +3,7 @@ require 'fastlane/action'
 require 'fastlane/actions/github_api'
 require_relative 'changelog_links'
 require_relative 'github_helper'
+require_relative 'release_tags_helper'
 require_relative 'update_hybrids_versions_file_helper'
 require_relative '../constants'
 
@@ -43,7 +44,7 @@ module Fastlane
         old_version = latest_version_number(include_prereleases: include_prereleases, current_version: current_version)
         UI.important("Determining next version after #{old_version}")
 
-        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, old_version, repo_name)
+        commits = commits_since_version(github_token, old_version, repo_name)
 
         type_of_bump = get_type_of_bump_from_commits(commits, github_token, rate_limit_sleep, repo_name, fallback_pr_lookup: fallback_pr_lookup)
 
@@ -88,7 +89,7 @@ module Fastlane
         old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
         UI.important("Auto-generating changelog since #{old_version}")
 
-        commits = Helper::GitHubHelper.get_commits_since_old_version(github_token, old_version, repo_name)
+        commits = commits_since_version(github_token, old_version, repo_name)
 
         changelog_sections = empty_changelog_sections
 
@@ -98,10 +99,8 @@ module Fastlane
           name = commit["commit"]["author"]["name"]
 
           sha = commit["sha"]
-          commit_message = commit["commit"]["message"]
-          message = commit_message.lines.first.to_s.strip
-          fallback_commit_message = fallback_pr_lookup ? commit_message : nil
-          items = Helper::GitHubHelper.get_pr_resp_items_for_sha(sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message)
+          message = commit["commit"]["message"].lines.first.to_s.strip
+          items, mirrored_repo_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
           if links && items.empty?
             recovered_pr = GitHubHelper.recover_changelog_pr(message, sha, "RevenueCat/#{repo_name}", base_branch, github_token)
             items = [recovered_pr] if recovered_pr
@@ -115,7 +114,7 @@ module Fastlane
             next if filter_labels && (all_labels & filter_labels.map(&:downcase).to_set).empty?
             next if exclude_labels && !(all_labels & exclude_labels.map(&:downcase).to_set).empty?
 
-            entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, cross_repo_pr_reference, sha)
+            entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, mirrored_repo_reference || cross_repo_pr_reference, sha)
             next if entry.nil?
 
             entry.verified_pull_request = recovered_pr
@@ -288,11 +287,18 @@ module Fastlane
         true
       end
 
+      private_class_method def self.commits_since_version(github_token, old_version, repo_name)
+        if Helper::ReleaseTagsHelper.tag_prefix.empty?
+          Helper::GitHubHelper.get_commits_since_old_version(github_token, old_version, repo_name)
+        else
+          # The monorepo history has every SDK's commits, too many for GitHub's compare API.
+          Helper::ReleaseTagsHelper.project_folder_commits_since_tag(Helper::ReleaseTagsHelper.tag_for_version(old_version))
+        end
+      end
+
       private_class_method def self.latest_version_number(include_prereleases: false, current_version: nil)
-        tags = Actions
-               .sh("git tag", log: false)
-               .strip
-               .split("\n")
+        tags = Helper::ReleaseTagsHelper
+               .versions
                .select do |tag|
                  version, metadata = tag.split(DELIMITER_BUILD_METADATA)
                  Gem::Version.correct?(version) && (metadata.nil? || is_build_metadata(metadata))
@@ -321,10 +327,8 @@ module Fastlane
           UI.user_error!("Invalid target tag: #{target_tag}")
         end
 
-        tags = Actions
-               .sh("git tag", log: false)
-               .strip
-               .split("\n")
+        tags = Helper::ReleaseTagsHelper
+               .versions
                .select do |tag|
                  version, metadata = tag.split(DELIMITER_BUILD_METADATA)
                  Gem::Version.correct?(version) && (metadata.nil? || is_build_metadata(metadata))
@@ -486,10 +490,22 @@ module Fastlane
         type_of_bump
       end
 
+      # Returns the PRs that put +commit+ on +base_branch+, and the "owner/repo" to reference them
+      # with when they belong to the repo the commit was mirrored from (nil otherwise).
+      private_class_method def self.get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
+        mirrored_pr_reference = Helper::GitHubHelper.mirrored_pr_reference(commit["commit"]["message"])
+        if mirrored_pr_reference
+          mirrored_items = Helper::GitHubHelper.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
+          return [mirrored_items, "RevenueCat/#{mirrored_pr_reference[:repo_name]}"] unless mirrored_items.empty?
+        end
+
+        fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
+        [Helper::GitHubHelper.get_pr_resp_items_for_sha(commit["sha"], github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message), nil]
+      end
+
       private_class_method def self.get_type_of_bump_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
         sha = commit["sha"]
-        fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
-        items = Helper::GitHubHelper.get_pr_resp_items_for_sha(sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message)
+        items, = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
 
         if items.size == 0
           UI.important("There is no pull request associated with #{sha}")

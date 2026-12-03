@@ -11,6 +11,43 @@ module Fastlane
   module Helper
     class GitHubHelper # rubocop:disable Metrics/ClassLength
       SUPPORTED_PR_LABELS = (%w[breaking build ci docs feat fix perf revenuecatui refactor style test next_release dependencies phc_dependencies force_minor force_patch revenuecatui changelog_ignore].map { |label| "pr:#{label}" }).to_set
+      MIRRORED_PR_REFERENCE = %r{\(RevenueCat/(?<repo_name>[\w.-]+)#(?<pr_number>\d+)\)\s*\z}
+      MIRRORED_ORIGIN_SHA = /^GitOrigin-RevId: (?<sha>[0-9a-f]{40})$/
+
+      # Commits mirrored into the SDK monorepo by Copybara keep the PR of the repo they come from in
+      # their subject, (RevenueCat/<repo_name>#<number>), and that repo's commit in a GitOrigin-RevId trailer.
+      def self.mirrored_pr_reference(commit_message)
+        subject_match = commit_message.to_s.lines.first.to_s.strip.match(MIRRORED_PR_REFERENCE)
+        origin_match = commit_message.to_s.match(MIRRORED_ORIGIN_SHA)
+        return nil unless subject_match && origin_match
+
+        { repo_name: subject_match[:repo_name], pr_number: subject_match[:pr_number].to_i, origin_sha: origin_match[:sha] }
+      end
+
+      # The PR's base branch isn't checked: a PR from a stack targets the branch below it, and merging
+      # as the GitOrigin-RevId commit already proves it put that commit on the mirrored branch.
+      def self.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
+        return [] if github_token.nil? || github_token.empty?
+
+        repo_name = mirrored_pr_reference[:repo_name]
+        pr_number = mirrored_pr_reference[:pr_number]
+        sleep(rate_limit_sleep) if rate_limit_sleep > 0
+        begin
+          pr_resp = github_api_call_with_retry(server_url: 'https://api.github.com',
+                                               path: "/repos/RevenueCat/#{repo_name}/pulls/#{pr_number}",
+                                               http_method: 'GET',
+                                               body: {},
+                                               api_token: github_token)
+        rescue StandardError => e
+          UI.user_error!("Cannot read RevenueCat/#{repo_name}##{pr_number}, the PR a mirrored commit comes from. Check that the GitHub token can read #{repo_name}.\n#{e.message}")
+        end
+
+        pr = JSON.parse(pr_resp[:body])
+        return [pr] if pr["merged_at"] && pr["merge_commit_sha"] == mirrored_pr_reference[:origin_sha]
+
+        UI.important("RevenueCat/#{repo_name}##{pr_number} wasn't merged as #{mirrored_pr_reference[:origin_sha]}. Looking up the commit's PR in this repo instead.")
+        []
+      end
 
       def self.github_api_call_with_retry(max_retries: 3, **api_params)
         retries = 0
@@ -453,9 +490,9 @@ module Fastlane
         { 'permission' => 'none' }
       end
 
-      def self.get_commits_since_old_version(github_token, old_version, repo_name)
+      def self.get_commits_since_old_version(github_token, old_tag, repo_name)
         commit_head = Actions::LastGitCommitAction.run({})
-        path = "/repos/RevenueCat/#{repo_name}/compare/#{old_version}...#{commit_head[:commit_hash]}"
+        path = "/repos/RevenueCat/#{repo_name}/compare/#{old_tag}...#{commit_head[:commit_hash]}"
 
         # Get all commits from previous version (tag) to HEAD
         resp = github_api_call_with_retry(server_url: 'https://api.github.com',

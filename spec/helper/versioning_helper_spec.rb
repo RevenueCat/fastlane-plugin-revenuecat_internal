@@ -154,6 +154,38 @@ describe Fastlane::Helper::VersioningHelper do
                               "* `PostReceiptDataOperation`: replaced receipt `base64` with `hash` for cache key (#2199) via Toni Rico (@tonidero)")
     end
 
+    it 'generates the same changelog from the SDK folder commits since its release tag' do
+      setup_commit_search_stubs(hashes_to_responses)
+      changelog_from_github = Fastlane::Helper::VersioningHelper.auto_generate_changelog('mock-repo-name', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      stub_release_tags('cordova/', all_existing_tags.map { |tag| "cordova/#{tag}" })
+      stub_project_folder_commits('cordova/1.11.0', get_commits_response)
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/compare/}))
+      changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog('mock-repo-name', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      expect(changelog).to eq(changelog_from_github)
+    end
+
+    it 'attributes commits mirrored into the monorepo to the PRs of the repo they come from' do
+      allow(Fastlane::Actions).to receive(:sh).with('git fetch --tags -f')
+      stub_release_tags('cordova/', %w[cordova/1.11.0])
+      stub_mirrored_commits('cordova/1.11.0', [
+                              mirrored_commit('feat: add a thing (RevenueCat/cordova-plugin-purchases_internal#40)', 'Jane Doe', '1111111111111111111111111111111111111111'),
+                              mirrored_commit('fix: fix a thing (RevenueCat/cordova-plugin-purchases_internal#41)', 'John Doe', '2222222222222222222222222222222222222222')
+                            ])
+      stub_mirrored_pr(40, 'feat: add a thing', 'janedoe', 'pr:feat', '1111111111111111111111111111111111111111')
+      stub_mirrored_pr(41, 'fix: fix a thing', 'johndoe', 'pr:fix', '2222222222222222222222222222222222222222')
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/search/issues}))
+
+      changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog('purchases', 'mock-github-token', 0, false, nil, nil, '4.6.0')
+
+      expect(changelog).to eq("## RevenueCat SDK\n" \
+                              "### ✨ New Features\n" \
+                              "* feat: add a thing (RevenueCat/cordova-plugin-purchases_internal#40) via Jane Doe (@janedoe)\n" \
+                              "### 🐞 Bugfixes\n" \
+                              "* fix: fix a thing (RevenueCat/cordova-plugin-purchases_internal#41) via John Doe (@johndoe)")
+    end
+
     it 'uses owner/repo#number in changelog lines when cross_repo_pr_reference is set' do
       setup_commit_search_stubs(hashes_to_responses)
       expect_any_instance_of(Object).not_to receive(:sleep)
@@ -1468,25 +1500,70 @@ describe Fastlane::Helper::VersioningHelper do
         GIT_TAG
       end
       it 'finds latest version number' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output)
+        stub_release_tags('', git_tag_output.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number)
         expect(latest_version).to eq("5.7.1")
       end
 
       it 'finds latest prerelease version number' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output)
+        stub_release_tags('', git_tag_output.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number, include_prereleases: true)
         expect(latest_version).to eq("6.0.0-alpha.2")
       end
 
       it 'finds latest version number with build metadata' do
-        allow(Fastlane::Actions).to receive(:sh).and_return(git_tag_output_with_build_metadata)
+        stub_release_tags('', git_tag_output_with_build_metadata.split("\n"))
 
         latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number, include_prereleases: false)
         expect(latest_version).to eq("6.0.0+3.2.1")
       end
+
+      it 'finds latest version number from tags prefixed with the SDK folder' do
+        stub_release_tags('cordova/', %w[cordova/5.7.0 cordova/5.7.1 cordova/6.0.0-alpha.1])
+
+        latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number)
+        expect(latest_version).to eq("5.7.1")
+      end
+    end
+
+    describe '#latest_version_number_smaller_than' do
+      it 'finds latest version number smaller than the target from tags prefixed with the SDK folder' do
+        stub_release_tags('cordova/', %w[cordova/5.7.0 cordova/5.7.1 cordova/5.8.0])
+
+        latest_version = Fastlane::Helper::VersioningHelper.send(:latest_version_number_smaller_than, '5.8.0')
+        expect(latest_version).to eq("5.7.1")
+      end
+    end
+
+    it 'determines next version from the SDK folder commits since its release tag' do
+      setup_commit_search_stubs(hashes_to_responses)
+      stub_release_tags('cordova/', %w[cordova/1.10.1 cordova/1.11.0])
+      stub_project_folder_commits('cordova/1.11.0', get_commits_response_patch)
+      expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{/compare/}))
+      next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels(
+        'mock-repo-name',
+        'mock-github-token',
+        0,
+        false,
+        nil
+      )
+      expect(next_version).to eq("1.11.1")
+      expect(type_of_bump).to eq(:patch)
+    end
+
+    it 'determines next version from the PRs that commits mirrored into the monorepo come from' do
+      stub_release_tags('cordova/', %w[cordova/1.11.0])
+      stub_mirrored_commits('cordova/1.11.0', [
+                              mirrored_commit('feat: add a thing (RevenueCat/cordova-plugin-purchases_internal#40)', 'Jane Doe', '1111111111111111111111111111111111111111')
+                            ])
+      stub_mirrored_pr(40, 'feat: add a thing', 'janedoe', 'pr:feat', '1111111111111111111111111111111111111111')
+
+      next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels('purchases', 'mock-github-token', 0, false, nil)
+
+      expect(next_version).to eq("1.12.0")
+      expect(type_of_bump).to eq(:minor)
     end
 
     it 'determines next version as patch correctly' do
@@ -2264,9 +2341,46 @@ describe Fastlane::Helper::VersioningHelper do
 
   def setup_tag_stubs(tags: all_existing_tags)
     allow(Fastlane::Actions).to receive(:sh).with('git fetch --tags -f')
+    stub_release_tags('', tags)
+  end
+
+  def stub_release_tags(prefix, tags)
     allow(Fastlane::Actions).to receive(:sh)
-      .with("git tag", log: false)
+      .with('git', '-C', anything, 'rev-parse', '--show-prefix', log: false)
+      .and_return("#{prefix}\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', 'tag', '--list', "#{prefix}*", log: false)
       .and_return(tags.join("\n"))
+  end
+
+  def stub_project_folder_commits(tag, commits_response)
+    git_log_output = JSON.parse(commits_response[:body])['commits'].reverse.map do |commit|
+      "#{commit['sha']}\x1f#{commit['commit']['author']['name']}\x1f#{commit['commit']['message']}\n\x1e\n"
+    end
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'rev-parse', '--is-shallow-repository', log: false)
+      .and_return("false\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'merge-base', tag, 'HEAD', log: false, error_callback: anything)
+      .and_return("cfdd80f73d8c91121313d72227b4cbe283b57c1e\n")
+    allow(Fastlane::Actions).to receive(:sh)
+      .with('git', '-C', anything, 'log', '--format=%H%x1f%an%x1f%B%x1e', "#{tag}..HEAD", '--', '.', log: false)
+      .and_return(git_log_output.join)
+  end
+
+  def mirrored_commit(subject, author_name, origin_sha)
+    { 'sha' => origin_sha.tr('12', 'ab'), 'commit' => { 'author' => { 'name' => author_name }, 'message' => "#{subject}\n\nGitOrigin-RevId: #{origin_sha}" } }
+  end
+
+  def stub_mirrored_commits(tag, commits)
+    allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:project_folder_commits_since_tag).with(tag).and_return(commits)
+  end
+
+  def stub_mirrored_pr(number, title, login, label, merge_commit_sha)
+    allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+      .with(hash_including(path: "/repos/RevenueCat/cordova-plugin-purchases_internal/pulls/#{number}"))
+      .and_return(body: { 'number' => number, 'title' => title, 'user' => { 'login' => login }, 'labels' => [{ 'name' => label }],
+                          'merged_at' => '2026-11-30T10:00:00Z', 'merge_commit_sha' => merge_commit_sha, 'base' => { 'ref' => 'main' } }.to_json)
   end
 
   def setup_commit_search_stubs(hashes_to_responses,

@@ -16,6 +16,46 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
     let(:hybrid_common_version) { '4.5.3' }
     let(:versions_file_path) { '../VERSIONS.md' }
 
+    before do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('')
+    end
+
+    it 'names the release branch and PR after the release tag of the SDK folder' do
+      allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return('cordova/')
+      allow(Fastlane::Actions).to receive(:git_branch).and_return(base_branch)
+      allow(FastlaneCore::UI).to receive(:interactive?).and_return(false)
+      allow(File).to receive(:read).with(mock_changelog_latest_path).and_return(edited_changelog)
+      allow(Fastlane::Helper::GitHubHelper).to receive(:check_authentication_and_rate_limits)
+        .and_return({ authenticated: true, rate_limit_remaining: 5000 })
+      allow(Fastlane::Helper::VersioningHelper).to receive(:auto_generate_changelog).and_return(auto_generated_changelog)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:write_changelog)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:replace_version_number)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:attach_changelog_to_main)
+      allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:commit_changes_and_push_current_branch)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:validate_local_config_status_for_bump)
+        .with('release/cordova/1.13.0', mock_github_pr_token)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_new_branch_and_checkout)
+        .with('release/cordova/1.13.0')
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
+        .with("Release cordova/1.13.0", edited_changelog, mock_repo_name, base_branch, 'release/cordova/1.13.0', mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+
+      Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
+        current_version: current_version,
+        next_version: new_version,
+        changelog_latest_path: mock_changelog_latest_path,
+        changelog_path: mock_changelog_path,
+        files_to_update: {},
+        files_to_update_without_prerelease_modifiers: {},
+        files_to_update_on_latest_stable_releases: {},
+        repo_name: mock_repo_name,
+        github_pr_token: mock_github_pr_token,
+        github_token: mock_github_token,
+        github_rate_limit: 3,
+        editor: editor,
+        is_prerelease: false
+      )
+    end
+
     it 'fails if version is invalid' do
       allow(FastlaneCore::UI).to receive(:interactive?).and_return(true)
       allow(FastlaneCore::UI).to receive(:confirm).with(anything).and_return(true)
@@ -75,7 +115,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
         .with("Version bump for #{new_version}")
         .once
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("Release/1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("Release 1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
         .once
 
       Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
@@ -229,7 +269,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
           .with(changelog_without_pr_references, mock_changelog_latest_path)
           .once
         expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-          .with("Release/1.13.0", changelog_with_pr_references, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+          .with("Release 1.13.0", changelog_with_pr_references, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
           .once
 
         run_action
@@ -242,7 +282,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
           .with(changelog_without_pr_references, mock_changelog_latest_path, editor)
           .once
         expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-          .with("Release/1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+          .with("Release 1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
           .once
 
         run_action
@@ -388,7 +428,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
       setup_stubs
 
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("[AUTOMATIC] Release/1.13.0", "**This is an automatic release.**\n\nmock-edited-changelog", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("[AUTOMATIC] Release 1.13.0", "**This is an automatic release.**\n\nmock-edited-changelog", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
 
       Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
         current_version: current_version,
@@ -411,7 +451,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
       setup_stubs
 
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("Release/1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: true, slack_url: nil)
+        .with("Release 1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: true, slack_url: nil)
         .once
 
       Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
@@ -435,7 +475,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
       setup_stubs
 
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("Release/1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("Release 1.13.0", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
         .once
 
       Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
@@ -481,7 +521,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
       setup_stubs
 
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("[AUTOMATIC] Release/1.13.0", "**This is an automatic release.**\n\nmock-edited-changelog", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: true, slack_url: nil)
+        .with("[AUTOMATIC] Release 1.13.0", "**This is an automatic release.**\n\nmock-edited-changelog", mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: true, slack_url: nil)
         .once
 
       Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.run(
@@ -788,7 +828,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
         .with(new_version, mock_changelog_latest_path, mock_changelog_path)
         .once
       allow(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("Release/#{new_version}", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("Release #{new_version}", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
         .once
 
       expect(FastlaneCore::UI).not_to receive(:confirm)
@@ -849,7 +889,7 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
         .with(expected_version, mock_changelog_latest_path, mock_changelog_path)
         .once
       expect(Fastlane::Helper::RevenuecatInternalHelper).to receive(:create_pr)
-        .with("Release/#{expected_version}", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
+        .with("Release #{expected_version}", edited_changelog, mock_repo_name, base_branch, new_branch_name, mock_github_pr_token, labels: labels, enable_auto_merge: false, slack_url: nil)
         .once
 
       if additional_assertions
