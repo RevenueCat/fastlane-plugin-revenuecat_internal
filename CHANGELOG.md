@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### Added
+
+* **hotfix:** hotfix an SDK from its folder in the monorepo ([#194](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/194)) ([a736162](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/a73616243f5f718683022bf520b5fbcd21c0a750))
+
 ## [0.4.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.3.1...v0.4.0) (2026-12-02)
 
 
