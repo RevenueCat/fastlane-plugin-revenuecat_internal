@@ -6,6 +6,10 @@ describe Fastlane::Actions::MergePrAction do
   let(:pr_number) { 42 }
 
   describe '#run' do
+    before do
+      allow(Fastlane::Helper::GitHubHelper).to receive(:merge_queue_enabled?).and_return(false)
+    end
+
     it 'finds the PR without base_branch, merges with defaults, and returns the PR number' do
       expect(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number)
         .with(
@@ -150,9 +154,64 @@ describe Fastlane::Actions::MergePrAction do
       expect(result).to eq(pr_number)
     end
 
+    it 'uses enqueue_pr when use_merge_queue is omitted and the base branch has a merge queue' do
+      allow(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number).and_return(pr_number)
+
+      expect(Fastlane::Helper::GitHubHelper).to receive(:merge_queue_enabled?)
+        .with(
+          repo_name: full_repo_name,
+          pr_number: pr_number,
+          api_token: github_token
+        )
+        .and_return(true)
+
+      expect(Fastlane::Helper::GitHubHelper).to receive(:enqueue_pr)
+        .with(
+          repo_name: full_repo_name,
+          pr_number: pr_number,
+          api_token: github_token
+        )
+      expect(Fastlane::Helper::GitHubHelper).not_to receive(:merge_pr)
+
+      Fastlane::Actions::MergePrAction.run(
+        github_token: github_token,
+        repo_name: repo_name,
+        branch: branch
+      )
+    end
+
+    it 'uses merge_pr when use_merge_queue is omitted and the base branch has no merge queue' do
+      allow(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number).and_return(pr_number)
+
+      expect(Fastlane::Helper::GitHubHelper).to receive(:merge_queue_enabled?).and_return(false)
+      expect(Fastlane::Helper::GitHubHelper).to receive(:merge_pr)
+      expect(Fastlane::Helper::GitHubHelper).not_to receive(:enqueue_pr)
+
+      Fastlane::Actions::MergePrAction.run(
+        github_token: github_token,
+        repo_name: repo_name,
+        branch: branch
+      )
+    end
+
+    it 'does not check for a merge queue when use_merge_queue is true' do
+      allow(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number).and_return(pr_number)
+
+      expect(Fastlane::Helper::GitHubHelper).not_to receive(:merge_queue_enabled?)
+      expect(Fastlane::Helper::GitHubHelper).to receive(:enqueue_pr)
+
+      Fastlane::Actions::MergePrAction.run(
+        github_token: github_token,
+        repo_name: repo_name,
+        branch: branch,
+        use_merge_queue: true
+      )
+    end
+
     it 'does not use enqueue_pr when use_merge_queue is false' do
       allow(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number).and_return(pr_number)
 
+      expect(Fastlane::Helper::GitHubHelper).not_to receive(:merge_queue_enabled?)
       expect(Fastlane::Helper::GitHubHelper).to receive(:merge_pr)
       expect(Fastlane::Helper::GitHubHelper).not_to receive(:enqueue_pr)
 
@@ -221,9 +280,9 @@ describe Fastlane::Actions::MergePrAction do
       end
     end
 
-    it 'has use_merge_queue option defaulting to false' do
+    it 'has use_merge_queue option with no default' do
       option = Fastlane::Actions::MergePrAction.available_options.find { |o| o.key == :use_merge_queue }
-      expect(option.default_value).to eq(false)
+      expect(option.default_value).to be_nil
       expect(option.optional).to be true
     end
   end
