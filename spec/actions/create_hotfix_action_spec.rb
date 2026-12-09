@@ -26,6 +26,7 @@ describe Fastlane::Actions::CreateHotfixAction do
   let(:release_pr_url) { 'https://github.com/RevenueCat/purchases-android/pull/456' }
   let(:published_dependency_releases) { ['purchases-ios/4.5.1'] }
   let(:changed_files) { " M build.gradle\n" }
+  let(:tag_prefix) { '' }
 
   let(:pull_request) do
     {
@@ -41,6 +42,7 @@ describe Fastlane::Actions::CreateHotfixAction do
 
   before(:each) do
     @remote_base_branch_sha = remote_base_branch_sha
+    allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_prefix).and_return(tag_prefix)
     allow(FastlaneCore::UI).to receive(:interactive?).and_return(interactive)
     allow(FastlaneCore::UI).to receive(:confirm).and_return(true)
     allow(Fastlane::Actions::EnsureGitStatusCleanAction).to receive(:run)
@@ -70,9 +72,10 @@ describe Fastlane::Actions::CreateHotfixAction do
 
   def sh_output(command)
     case command
-    when ['git', 'tag'] then tags.join("\n")
+    when ['git', 'tag', '--list', "#{tag_prefix}*"] then tags.join("\n")
+    when ['git', '-c', 'core.quotepath=false', 'diff', '--no-renames', '--no-relative', '--name-only', "#{fix_sha}^1", fix_sha] then fix_files.join("\n")
     when ['git', 'log', '-1', '--format=%an', fix_sha] then "Jane Doe\n"
-    when ['git', 'log', '--format=%s%x1f%b%x1e', '10.2.0..HEAD']
+    when ['git', 'log', '--format=%s%x1f%b%x1e', "#{tag_prefix}10.2.0..HEAD"]
       release_branch_commits.map { |subject, body| "#{subject}\x1f#{body}\x1e" }.join("\n")
     when ['git', 'rev-parse', '--abbrev-ref', 'HEAD'] then "main\n"
     when ['git', 'diff', '--name-only', '--diff-filter=U'] then unmerged_files
@@ -171,7 +174,7 @@ describe Fastlane::Actions::CreateHotfixAction do
         .with('Version bump for 10.2.1')
       expect(sh_calls).to include(['git', 'push', '--set-upstream', 'origin', 'release/10.2.1'])
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
-        .with('Release/10.2.1', "Hotfix of #123 on 10.2.0.\n\n#{expected_changelog}", repo_name, 'hotfix/10.2.0', 'release/10.2.1', github_pr_token, labels: ['pr:next_release'])
+        .with('Release 10.2.1', "Hotfix of #123 on 10.2.0.\n\n#{expected_changelog}", repo_name, 'hotfix/10.2.0', 'release/10.2.1', github_pr_token, labels: ['pr:next_release'])
       next_steps = "Approve #{release_pr_url} but don't merge it: approval tags 10.2.1, then CircleCI deploys it and merges the PR into `hotfix/10.2.0`. " \
                    "Then delete `hotfix/10.2.0` and add 10.2.1 to `CHANGELOG.md` on main. " \
                    "RELEASING.md lists any steps specific to this repo."
@@ -185,7 +188,7 @@ describe Fastlane::Actions::CreateHotfixAction do
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:write_changelog)
         .with("## RevenueCat SDK\n### 🐞 Bugfixes\n* Fix the bug via Jane Doe (@jane-doe)", changelog_latest_path)
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
-        .with('Release/10.2.1', "Hotfix of #123 on 10.2.0.\n\n## RevenueCat SDK\n### 🐞 Bugfixes\n* Fix the bug (#123) via Jane Doe (@jane-doe)",
+        .with('Release 10.2.1', "Hotfix of #123 on 10.2.0.\n\n## RevenueCat SDK\n### 🐞 Bugfixes\n* Fix the bug (#123) via Jane Doe (@jane-doe)",
               repo_name, 'hotfix/10.2.0', 'release/10.2.1', github_pr_token, labels: ['pr:next_release'])
     end
 
@@ -195,7 +198,7 @@ describe Fastlane::Actions::CreateHotfixAction do
       expect(run_action(version: '10')).to eq(release_pr_url)
 
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
-        .with('Release/10.3.1', anything, repo_name, 'hotfix/10.3.0', 'release/10.3.1', github_pr_token, labels: ['pr:next_release'])
+        .with('Release 10.3.1', anything, repo_name, 'hotfix/10.3.0', 'release/10.3.1', github_pr_token, labels: ['pr:next_release'])
     end
 
     context 'when another run creates the base branch first' do
@@ -240,7 +243,112 @@ describe Fastlane::Actions::CreateHotfixAction do
     end
   end
 
+  describe 'a hotfix in the SDK monorepo' do
+    let(:tag_prefix) { 'cordova/' }
+    let(:tags) { ['cordova/10.1.0', 'cordova/10.2.0', 'cordova/10.3.0', 'cordova/amazon-latest'] }
+    let(:fix_files) { ['cordova/www/purchases.js', 'cordova/.version'] }
+    let(:expected_changelog) { "## RevenueCat SDK\n### 🐞 Bugfixes\n* Fix the bug (#123) via Jane Doe (@jane-doe)" }
+
+    it 'patches the SDK folder\'s tag and names the branches and the release after it' do
+      allow(Fastlane::UI).to receive(:success)
+
+      expect(run_action).to eq(release_pr_url)
+
+      expect(api_calls).to include(hash_including(http_method: 'POST',
+                                                  path: '/repos/RevenueCat/purchases-android/git/refs',
+                                                  body: { ref: 'refs/heads/hotfix/cordova/10.2.0', sha: tag_commit }))
+      expect(sh_calls).to include(['git', 'checkout', '-b', 'release/cordova/10.2.1', 'cordova/10.2.0'])
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:replace_version_number)
+        .with('10.2.0', '10.2.1', files_to_update, {}, {})
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:attach_changelog_to_main)
+        .with('10.2.1', changelog_latest_path, changelog_path)
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:commit_current_changes)
+        .with('Version bump for 10.2.1')
+      expect(sh_calls).to include(['git', 'push', '--set-upstream', 'origin', 'release/cordova/10.2.1'])
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
+        .with('Release cordova/10.2.1', "Hotfix of #123 on cordova/10.2.0.\n\n#{expected_changelog}", repo_name,
+              'hotfix/cordova/10.2.0', 'release/cordova/10.2.1', github_pr_token, labels: ['pr:next_release'])
+      next_steps = "Approve #{release_pr_url} but don't merge it: approval tags cordova/10.2.1, then CircleCI deploys it and merges the PR into `hotfix/cordova/10.2.0`. " \
+                   "Then delete `hotfix/cordova/10.2.0` and add 10.2.1 to `CHANGELOG.md` on main. " \
+                   "RELEASING.md lists any steps specific to this repo."
+      expect(comments).to eq(["Hotfix release PR for cordova/10.2.0: #{release_pr_url}\n\n#{next_steps}"])
+    end
+
+    it 'patches the latest release of a major of the SDK folder' do
+      allow(File).to receive(:read).with('./.version').and_return("10.3.0\n")
+
+      expect(run_action(version: '10')).to eq(release_pr_url)
+
+      expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
+        .with('Release cordova/10.3.1', anything, repo_name, 'hotfix/cordova/10.3.0', 'release/cordova/10.3.1', github_pr_token, labels: ['pr:next_release'])
+    end
+
+    context 'when the next patch is already released' do
+      let(:tags) { ['cordova/10.2.0', 'cordova/10.2.1'] }
+
+      it { expect_user_error('10.2.1 is already released. Hotfix 10.2.1 instead of 10.2.0.') }
+    end
+
+    context 'when the fix also changes files outside the SDK folder' do
+      let(:fix_files) { ['cordova/www/purchases.js', 'renovate.json', '.github/CODEOWNERS'] }
+
+      it 'fails before changing anything' do
+        expect_user_error('PR #123 changes files outside cordova/: renovate.json, .github/CODEOWNERS. A hotfix can only carry changes to the SDK\'s own folder.')
+
+        expect(api_calls.map { |params| params[:http_method] }).not_to include('POST')
+        expect(sh_calls).not_to include(include('checkout'))
+        expect(Fastlane::Helper::RevenuecatInternalHelper).not_to have_received(:create_pr)
+      end
+
+      context 'when the tag already contains the fix' do
+        let(:fix_already_in_tag) { true }
+
+        it { expect_user_error("cordova/10.2.0 already contains #{fix_sha}, so there is nothing to hotfix.") }
+      end
+
+      context 'with more than three of them' do
+        let(:fix_files) { %w[a b c d e].map { |name| "docs/#{name}.md" } }
+
+        it { expect_user_error('PR #123 changes files outside cordova/: docs/a.md, docs/b.md, docs/c.md and 2 more. A hotfix can only carry changes to the SDK\'s own folder.') }
+      end
+    end
+
+    context 'when the cherry-pick conflicts' do
+      let(:failing_commands) { [['git', 'cherry-pick', '-x', fix_sha]] }
+      let(:unmerged_files) { "cordova/www/purchases.js\n" }
+
+      it 'comments a local command that runs from the SDK folder' do
+        expect_user_error("Cherry-picking #{fix_sha} onto release/cordova/10.2.1 conflicts. See the git output above.")
+
+        expect(comments.first).to include('`cd cordova/ && bundle exec fastlane hotfix pr:123 version:10.2.0`')
+      end
+
+      context 'when run interactively' do
+        let(:interactive) { true }
+
+        it 'suggests rerunning from the SDK folder the user is already in' do
+          expect_user_error(/then rerun `bundle exec fastlane hotfix pr:123 version:10.2.0`/)
+        end
+      end
+    end
+
+    context 'for a dependency update' do
+      it 'names the branches after the SDK folder without checking a fix' do
+        run_action(pr_number: nil, update_dependencies: ->(_) { 'iOS 4.5.0 => 4.5.1' }, dependency_releases: { 'purchases-ios' => '4.5.1' })
+
+        expect(sh_calls).to include(['git', 'checkout', '-b', 'release/cordova/10.2.1', 'cordova/10.2.0'])
+        expect(sh_calls).not_to include(include("#{fix_sha}^1"))
+      end
+    end
+  end
+
   describe 'validation' do
+    it 'does not check the files of the fix outside the monorepo' do
+      run_action
+
+      expect(sh_calls).not_to include(include("#{fix_sha}^1"))
+    end
+
     it 'rejects a malformed version' do
       expect_user_error(/Invalid version '10.2'/, version: '10.2')
     end
@@ -462,7 +570,7 @@ describe Fastlane::Actions::CreateHotfixAction do
       expect(sh_calls).to include(['git', 'commit', '-m', "iOS 4.5.0 => 4.5.1\n\n#{marker}"])
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:write_changelog).with(expected_changelog, changelog_latest_path)
       expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
-        .with('Release/10.2.1', "Hotfix on 10.2.0.\n\n#{expected_changelog}", repo_name, 'hotfix/10.2.0', 'release/10.2.1', github_pr_token, labels: ['pr:next_release'])
+        .with('Release 10.2.1', "Hotfix on 10.2.0.\n\n#{expected_changelog}", repo_name, 'hotfix/10.2.0', 'release/10.2.1', github_pr_token, labels: ['pr:next_release'])
       expect(comments).to be_empty
       expect(sh_calls.index(['git', 'checkout', '-b', 'release/10.2.1', '10.2.0'])).to be < sh_calls.index { |command| command[1] == 'commit' }
     end
@@ -565,13 +673,13 @@ describe Fastlane::Actions::CreateHotfixAction do
     end
   end
 
-  describe '.resolve_tag' do
+  describe '.resolve_version' do
     it 'ignores prereleases and picks the latest release of the major' do
-      expect(described_class.resolve_tag('11', ['11.0.0', '11.1.0-beta.1', '10.9.0'])).to eq('11.0.0')
+      expect(described_class.resolve_version('11', ['11.0.0', '11.1.0-beta.1', '10.9.0'])).to eq('11.0.0')
     end
 
     it 'matches a version tagged with build metadata' do
-      expect(described_class.resolve_tag('8.10.6', ['8.10.6+13.29.0', '8.10.5+13.28.0'])).to eq('8.10.6+13.29.0')
+      expect(described_class.resolve_version('8.10.6', ['8.10.6+13.29.0', '8.10.5+13.28.0'])).to eq('8.10.6+13.29.0')
     end
   end
 end
