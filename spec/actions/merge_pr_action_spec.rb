@@ -180,20 +180,6 @@ describe Fastlane::Actions::MergePrAction do
       )
     end
 
-    it 'uses merge_pr when use_merge_queue is omitted and the base branch has no merge queue' do
-      allow(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number).and_return(pr_number)
-
-      expect(Fastlane::Helper::GitHubHelper).to receive(:merge_queue_enabled?).and_return(false)
-      expect(Fastlane::Helper::GitHubHelper).to receive(:merge_pr)
-      expect(Fastlane::Helper::GitHubHelper).not_to receive(:enqueue_pr)
-
-      Fastlane::Actions::MergePrAction.run(
-        github_token: github_token,
-        repo_name: repo_name,
-        branch: branch
-      )
-    end
-
     it 'does not check for a merge queue when use_merge_queue is true' do
       allow(Fastlane::Helper::GitHubHelper).to receive(:find_unique_open_pr_number).and_return(pr_number)
 

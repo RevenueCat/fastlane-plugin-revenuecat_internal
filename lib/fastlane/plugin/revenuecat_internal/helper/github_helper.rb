@@ -678,9 +678,6 @@ module Fastlane
         end
       end
 
-      # @param repo_name [String] Full repo name with owner, e.g. "RevenueCat/purchases-ios"
-      # @param pr_number [Integer] Pull request number
-      # @param api_token [String] GitHub API token with repo permissions
       # @return [Boolean] Whether the pull request's base branch has a merge queue
       def self.merge_queue_enabled?(repo_name:, pr_number:, api_token:)
         owner, name = repo_name.split('/')
@@ -693,7 +690,7 @@ module Fastlane
           path: '/graphql', body: query, api_token: api_token
         )
 
-        graphql_errors = response[:json]['errors'] if response[:json]
+        graphql_errors = response[:json]['errors']
         if graphql_errors && !graphql_errors.empty?
           error_messages = graphql_errors.map { |e| e['message'] }.join(', ')
           UI.user_error!("Failed to check the merge queue for PR ##{pr_number}: #{error_messages}")
