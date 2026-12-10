@@ -138,9 +138,7 @@ module Fastlane
         body = pull_request['body'].to_s.match(/\AImports #{Regexp.escape(url)} by @#{reference[:contributor]} at [0-9a-f]{40}, approved by @(?<approver>[a-z0-9-]+)\./i)
         return unless body
 
-        title = reference[:title]
-        title = "[EXTERNAL] #{title}" unless title.start_with?('[EXTERNAL] ')
-        { title: title,
+        { title: reference[:title],
           contributor: " via **@#{reference[:contributor]}** (#{pull_request_link(@public_repo, reference[:number])})",
           attribution: " via @#{body[:approver]}" }
       end
