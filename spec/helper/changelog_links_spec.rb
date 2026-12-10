@@ -22,68 +22,48 @@ describe Fastlane::Helper::ChangelogLinks do
       .and_return([git_history, '', git_status])
   end
 
-  it 'links rewritten commits and puts the internal PR before nested dependency notes' do
-    entry = entry_class.new('Update dependencies', '#13', credit, source_sha, pull_request, "\n  * [iOS 5.0](https://example.test/ios)")
+  it 'links the public commit and puts the internal PR before nested dependency notes' do
+    entry = entry_class.new(title: 'Update dependencies', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request,
+                            extra_notes: "\n  * [iOS 5.0](https://example.test/ios)")
 
     expect(links.line(entry)).to eq("* Update dependencies #{public_link}#{credit} #{internal_link}\n  * [iOS 5.0](https://example.test/ios)")
   end
 
   it 'uses a legacy mirrored SHA for a commit without a PR' do
-    entry = entry_class.new('Fix a typo', nil, ' via Jane Doe', mirrored_sha)
+    entry = entry_class.new(title: 'Fix a typo', attribution: ' via Jane Doe', source_sha: mirrored_sha)
 
     expect(links.line(entry)).to eq("* Fix a typo ([`ccccccc`](https://github.com/RevenueCat/purchases/commit/#{mirrored_sha})) via Jane Doe")
   end
 
-  it 'moves the legacy external PR and contributor out of the title' do
-    imported_pr = pull_request.merge('body' => "Description\n\nContributed by @contributor in https://github.com/RevenueCat/purchases/pull/42")
-    entry = entry_class.new('[EXTERNAL] Fix a typo (#42) by @contributor', '#13', credit, source_sha, imported_pr)
+  it 'links a mirrored PR in the repository it was merged in' do
+    entry = entry_class.new(title: 'Fix a typo', pr_reference: 'RevenueCat/purchases-ios_internal#13', attribution: credit, source_sha: source_sha,
+                            pull_request: pull_request, pull_request_repo: 'RevenueCat/purchases-ios_internal')
 
-    expect(links.line(entry)).to eq("* \\[EXTERNAL\\] Fix a typo #{public_link} via **@contributor** ([RevenueCat/purchases#42](https://github.com/RevenueCat/purchases/pull/42))#{credit} #{internal_link}")
-  end
-
-  it 'credits the original PR when the Copybara import records it in the body' do
-    title = 'Fix a typo (RevenueCat/purchases#42) via @contributor'
-    imported_pr = pull_request.merge('body' => 'Imports https://github.com/RevenueCat/purchases/pull/42 by @contributor at 123abc, approved by @reviewer.')
-    entry = entry_class.new(title, '#13', credit, source_sha, imported_pr)
-
-    expect(links.line(entry)).to eq("* \\[EXTERNAL\\] Fix a typo #{public_link} via **@contributor** ([RevenueCat/purchases#42](https://github.com/RevenueCat/purchases/pull/42))#{credit} #{internal_link}")
-  end
-
-  it 'preserves a title with a PR mention when it is not an imported contribution' do
-    title = 'Follow up on a fix (RevenueCat/purchases#42) via @contributor'
-    entry = entry_class.new(title, '#13', credit, source_sha, pull_request)
-
-    expect(links.line(entry)).to eq("* Follow up on a fix (RevenueCat/purchases\\#42) via @contributor #{public_link}#{credit} #{internal_link}")
-  end
-
-  it 'requires the original PR attribution in the body for legacy imports' do
-    entry = entry_class.new('[EXTERNAL] Fix a typo (#42) by @contributor', '#13', credit, source_sha, pull_request)
-
-    expect(links.line(entry)).to eq("* \\[EXTERNAL\\] Fix a typo (\\#42) by @contributor #{public_link}#{credit} #{internal_link}")
+    expect(links.line(entry)).to eq("* Fix a typo #{public_link}#{credit} ([RevenueCat/purchases-ios_internal#13](https://github.com/RevenueCat/purchases-ios_internal/pull/13))")
   end
 
   it 'renders titles and authors as text while retaining the generated links' do
     title = "Fix [reference](https://example.test)\n* Update <tag>\u202e"
-    entry = entry_class.new(title, '#13', " via Jane\n* Doe (@jane-doe)", source_sha, pull_request)
+    entry = entry_class.new(title: title, pr_reference: '#13', attribution: " via Jane\n* Doe (@jane-doe)", source_sha: source_sha, pull_request: pull_request)
 
     expect(links.line(entry)).to eq("* Fix \\[reference\\](https://example.test) \\* Update \\<tag\\> #{public_link} via Jane \\* Doe (@jane-doe) #{internal_link}")
   end
 
   it 'preserves a code span and an intraword underscore in a title' do
-    entry = entry_class.new('add `CheckpointResult` result_container', '#13', credit, source_sha, pull_request)
+    entry = entry_class.new(title: 'add `CheckpointResult` result_container', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
 
     expect(links.line(entry)).to eq("* add `CheckpointResult` result_container #{public_link}#{credit} #{internal_link}")
   end
 
   it 'escapes unmatched backticks before appending the commit link' do
-    entry = entry_class.new('add `CheckpointResult', '#13', credit, source_sha, pull_request)
+    entry = entry_class.new(title: 'add `CheckpointResult', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
 
     expect(links.line(entry)).to eq("* add \\`CheckpointResult #{public_link}#{credit} #{internal_link}")
   end
 
   it 'warns and keeps the verified PR link when the public commit is missing' do
     missing_sha = 'd' * 40
-    entry = entry_class.new('Fix a typo', '#13', credit, missing_sha, pull_request.merge('merge_commit_sha' => missing_sha))
+    entry = entry_class.new(title: 'Fix a typo', pr_reference: '#13', attribution: credit, source_sha: missing_sha, pull_request: pull_request.merge('merge_commit_sha' => missing_sha))
     expect(FastlaneCore::UI).to receive(:important).with(/Source commit #{missing_sha} has no match.*without a public commit link/)
 
     expect(links.line(entry)).to eq("* Fix a typo#{credit} #{internal_link}")
@@ -94,7 +74,7 @@ describe Fastlane::Helper::ChangelogLinks do
 
     it 'logs the missing match and links the release tag' do
       missing_sha = 'd' * 40
-      entry = entry_class.new('Fix a typo', '#13', credit, missing_sha, pull_request.merge('merge_commit_sha' => missing_sha))
+      entry = entry_class.new(title: 'Fix a typo', pr_reference: '#13', attribution: credit, source_sha: missing_sha, pull_request: pull_request.merge('merge_commit_sha' => missing_sha))
       expect(FastlaneCore::UI).to receive(:important).with(/Source commit #{'d' * 40} has no match.*Using the public release snapshot for hotfix 2\.0\.1/)
 
       expect(links.line(entry)).to eq("* Fix a typo #{snapshot_link}#{credit} #{internal_link}")
@@ -105,7 +85,7 @@ describe Fastlane::Helper::ChangelogLinks do
     let(:git_history) { "#{public_sha}\t#{source_sha}\0#{mirrored_sha}\t#{source_sha}\0" }
 
     it 'warns and omits the public commit link for an ambiguous mapping' do
-      entry = entry_class.new('Fix a typo', '#13', credit, source_sha, pull_request)
+      entry = entry_class.new(title: 'Fix a typo', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
       expect(FastlaneCore::UI).to receive(:important).with(/Multiple commits.*claim source SHA #{source_sha}/)
 
       expect(links.line(entry)).to eq("* Fix a typo#{credit} #{internal_link}")
@@ -116,7 +96,7 @@ describe Fastlane::Helper::ChangelogLinks do
     let(:git_history) { "#{public_sha}\t#{mirrored_sha}\0#{mirrored_sha}\t\0" }
 
     it 'uses the exact SHA' do
-      entry = entry_class.new('Fix a typo', nil, ' via Jane Doe', mirrored_sha)
+      entry = entry_class.new(title: 'Fix a typo', attribution: ' via Jane Doe', source_sha: mirrored_sha)
 
       expect(links.line(entry)).to include("/commit/#{mirrored_sha}")
     end
@@ -126,7 +106,7 @@ describe Fastlane::Helper::ChangelogLinks do
     let(:git_history) { "#{public_sha}\t#{source_sha},#{mirrored_sha}\0#{mirrored_sha}\tinvalid\n#{public_sha}\t#{source_sha}\0" }
 
     it 'ignores the invalid origin values' do
-      entry = entry_class.new('Fix a typo', '#13', credit, source_sha, pull_request)
+      entry = entry_class.new(title: 'Fix a typo', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
 
       expect(links.line(entry)).to eq("* Fix a typo#{credit} #{internal_link}")
     end
@@ -136,7 +116,7 @@ describe Fastlane::Helper::ChangelogLinks do
     let(:git_status) { instance_double(Process::Status, success?: false) }
 
     it 'warns once and retains entries and their verified PR links' do
-      entry = entry_class.new('Fix a typo', '#13', credit, source_sha, pull_request)
+      entry = entry_class.new(title: 'Fix a typo', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
       expect(FastlaneCore::UI).to receive(:important).with(%r{Could not read public commit history from .*/purchases}).once
 
       2.times { expect(links.line(entry)).to eq("* Fix a typo#{credit} #{internal_link}") }
@@ -146,7 +126,7 @@ describe Fastlane::Helper::ChangelogLinks do
       let(:links) { described_class.new('purchases_internal', 'purchases', snapshot_tag: '2.0.1') }
 
       it 'still links the release tag' do
-        entry = entry_class.new('Fix a typo', '#13', credit, source_sha, pull_request)
+        entry = entry_class.new(title: 'Fix a typo', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
         allow(FastlaneCore::UI).to receive(:important)
 
         expect(links.line(entry)).to eq("* Fix a typo #{snapshot_link}#{credit} #{internal_link}")

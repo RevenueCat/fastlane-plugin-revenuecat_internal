@@ -24,22 +24,21 @@ module Fastlane
         validate_repository_name!(internal_repo_name, 'internal repository name (repo_name)')
         validate_repository_name!(public_repo_name, 'public repository name (public_repo_name)')
         @internal_repo = "RevenueCat/#{internal_repo_name}"
-        @public_repo = "RevenueCat/#{public_repo_name}"
-        @public_repo_url = "https://github.com/#{@public_repo}"
+        @public_repo_url = "https://github.com/RevenueCat/#{public_repo_name}"
         @snapshot_tag = snapshot_tag
         @github_token = github_token
       end
 
       def line(entry)
-        verified_pr = entry.verified_pull_request || GitHubHelper.verified_changelog_pr(entry.pull_request, entry.source_sha, @internal_repo, @github_token)
-        title, external_credit = external_contribution(entry.title, verified_pr)
+        pull_request_repo = entry.pull_request_repo || @internal_repo
+        verified_pr = GitHubHelper.verified_changelog_pr(entry.pull_request, entry.source_sha, pull_request_repo, @github_token)
         pr_number = verified_pr&.dig('number')
         if pr_number.kind_of?(Integer) && pr_number.positive?
-          internal_pr = " (#{pull_request_link(entry.pull_request_repo || @internal_repo, pr_number)})"
+          internal_pr = " (#{pull_request_link(pull_request_repo, pr_number)})"
         end
 
-        title = markdown_text(title, preserve_code: true) unless entry.title_is_markdown
-        "* #{title}#{public_reference(entry.source_sha)}#{external_credit}#{markdown_text(entry.attribution)}#{internal_pr}#{entry.extra_notes}"
+        title = entry.title_is_markdown ? entry.title : markdown_text(entry.title, preserve_code: true)
+        "* #{title}#{public_reference(entry.source_sha)}#{markdown_text(entry.attribution)}#{internal_pr}#{entry.extra_notes}"
       end
 
       private
@@ -126,26 +125,6 @@ module Fastlane
 
       def escape_markdown(text)
         text.gsub(/[\\\x60*\[\]<>~|&#]|(?<![[:alnum:]])_|_(?![[:alnum:]])/) { |character| "\\#{character}" }
-      end
-
-      def external_contribution(title, pull_request)
-        return [title, nil] unless pull_request
-
-        repo = Regexp.escape(@public_repo)
-        reference = title.match(/\s+\((?:#{repo})?#(\d+)\) (?:via|by) @([a-z0-9-]+)\z/i)
-        return [title, nil] unless reference
-
-        number, contributor = reference.captures
-        url = "#{@public_repo_url}/pull/#{number}"
-        body = pull_request['body'].to_s
-        copybara_import = body.start_with?("Imports #{url} by @#{contributor} at ")
-        legacy_import = title.start_with?('[EXTERNAL] ')
-        legacy_credit = body.lines.any? { |line| line.strip == "Contributed by @#{contributor} in #{url}" }
-        return [title, nil] unless copybara_import || (legacy_import && legacy_credit)
-
-        title = reference.pre_match
-        title = "[EXTERNAL] #{title}" unless legacy_import
-        [title, " via **@#{contributor}** (#{pull_request_link(@public_repo, number)})"]
       end
     end
   end

@@ -4,68 +4,38 @@ describe Fastlane::Helper::GitHubHelper do
     let(:repository) { 'RevenueCat/purchases_internal' }
     let(:selected_pr) { { 'number' => 13 } }
 
+    def stub_pr_request(response)
+      allow(described_class).to receive(:github_api_call_with_retry)
+        .with(server_url: 'https://api.github.com', path: "/repos/#{repository}/pulls/13", http_method: 'GET', body: {}, api_token: 'mock-token')
+        .and_return({ body: response.to_json })
+    end
+
     it 'fetches details for a search result and verifies its merge SHA' do
       verified_pr = selected_pr.merge('merged_at' => '2026-11-24T12:00:00Z', 'merge_commit_sha' => sha)
-      allow(described_class).to receive(:github_api_call_with_retry)
-        .with(hash_including(path: "/repos/#{repository}/pulls/13", max_retries: 0))
-        .and_return({ body: verified_pr.to_json })
+      stub_pr_request(verified_pr)
 
       expect(described_class.verified_changelog_pr(selected_pr, sha, repository, 'mock-token')).to eq(verified_pr)
     end
 
-    it 'warns and omits the link when the optional request fails' do
-      allow(described_class).to receive(:github_api_call_with_retry)
-        .with(hash_including(path: "/repos/#{repository}/pulls/13", max_retries: 0))
-        .and_raise(IOError, 'Network unavailable')
+    it 'uses a PR that already has its merge SHA without fetching it' do
+      verified_pr = selected_pr.merge('merged_at' => '2026-11-24T12:00:00Z', 'merge_commit_sha' => sha)
+      expect(described_class).not_to receive(:github_api_call_with_retry)
+
+      expect(described_class.verified_changelog_pr(verified_pr, sha, repository, 'mock-token')).to eq(verified_pr)
+    end
+
+    it 'warns and omits the link when the PR merged as another commit' do
+      stub_pr_request(selected_pr.merge('merged_at' => '2026-11-24T12:00:00Z', 'merge_commit_sha' => 'b' * 40))
       expect(FastlaneCore::UI).to receive(:important).with(/Could not verify .*#13.*#{sha}.*without its PR links/)
 
       expect(described_class.verified_changelog_pr(selected_pr, sha, repository, 'mock-token')).to be_nil
     end
-  end
 
-  describe '.recover_changelog_pr' do
-    let(:repository) { 'RevenueCat/purchases_internal' }
-    let(:sha) { 'a' * 40 }
-    let(:merge_sha) { 'b' * 40 }
-    let(:title) { 'Update internal workflow (#2)' }
-    let(:pull_request) do
-      { 'number' => 2, 'title' => 'Update internal workflow', 'merged_at' => '2026-11-17T13:04:16Z',
-        'base' => { 'ref' => 'main' }, 'merge_commit_sha' => merge_sha,
-        'labels' => [{ 'name' => 'pr:changelog_ignore' }], 'user' => { 'login' => 'jane' } }
-    end
-    let(:details) do
-      { 'commit' => { 'author' => { 'name' => 'Jane Doe', 'date' => '2026-11-17T13:04:15Z' }, 'message' => title },
-        'parents' => [{ 'sha' => 'd' * 40 }], 'stats' => { 'total' => 1 },
-        'files' => [{ 'filename' => 'Fastfile', 'status' => 'modified', 'sha' => 'c' * 40, 'patch' => "@@ -1 +1 @@\n-old\n+new" }] }
-    end
+    it 'fails instead of dropping the link when GitHub cannot return the PR' do
+      allow(described_class).to receive(:github_api_call_with_retry) { FastlaneCore::UI.user_error!('GitHub responded with 502') }
 
-    def stub_optional_request(path, response)
-      allow(described_class).to receive(:github_api_call_with_retry)
-        .with(hash_including(path: "/repos/#{repository}/#{path}", max_retries: 0))
-        .and_return({ body: response.to_json })
-    end
-
-    before do
-      stub_optional_request('pulls/2', pull_request)
-      stub_optional_request("commits/#{sha}", details.merge('sha' => sha))
-      stub_optional_request("commits/#{merge_sha}", details.merge('sha' => merge_sha, 'parents' => [{ 'sha' => 'e' * 40 }]))
-    end
-
-    it 'recovers the original PR and its labels for a rewritten commit' do
-      expect(described_class.recover_changelog_pr(title, sha, repository, 'main', 'token')).to eq(pull_request)
-    end
-
-    it 'declines a same-title PR when the commit diff differs' do
-      changed_file = details['files'].first.merge('patch' => "@@ -1 +1 @@\n-old\n+different")
-      stub_optional_request("commits/#{merge_sha}", details.merge('sha' => merge_sha, 'files' => [changed_file]))
-
-      expect(described_class.recover_changelog_pr(title, sha, repository, 'main', 'token')).to be_nil
-    end
-
-    it 'declines a rewritten commit when GitHub cannot return the change details' do
-      stub_optional_request("commits/#{merge_sha}", { 'message' => 'Not Found' })
-
-      expect(described_class.recover_changelog_pr(title, sha, repository, 'main', 'token')).to be_nil
+      expect { described_class.verified_changelog_pr(selected_pr, sha, repository, 'mock-token') }
+        .to raise_error(FastlaneCore::Interface::FastlaneError, 'GitHub responded with 502')
     end
   end
 
