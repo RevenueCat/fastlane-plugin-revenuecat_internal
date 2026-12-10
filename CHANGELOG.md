@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.5.0...v0.6.0) (2026-12-10)
+
+
+### Added
+
+* add public_repo_name to link public commits and PRs in changelogs ([#182](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/182)) ([54c597c](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/54c597c1c81a907bde1f8e65e5346820292dabf8))
+* **merge_pr:** detect the merge queue of the base branch ([#196](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/196)) ([0da86a9](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/0da86a90167e04055b27ddf8d032aaf614bef78d))
+* run the SDK folder's pipeline from trigger_action_in_circle_ci in the monorepo ([f9eb99a](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/f9eb99a60b3728e11cdba86434a22476bd1740de))
+* trigger the SDK folder's own pipeline in the monorepo ([#193](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/193)) ([f9eb99a](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/f9eb99a60b3728e11cdba86434a22476bd1740de))
+
+
+### Chores
+
+* commit Gemfile.lock with gem checksums ([#199](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/199)) ([1ec99f3](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/1ec99f31fa5c35554f1616c9883ac094ec7fff15))
+
 ## [0.5.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
