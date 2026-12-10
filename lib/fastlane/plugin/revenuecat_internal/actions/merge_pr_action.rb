@@ -11,7 +11,7 @@ module Fastlane
         branch = params[:branch] || Actions.sh("git rev-parse --abbrev-ref HEAD").strip
         base_branch = params[:base_branch]
         merge_method = params[:merge_method] || 'SQUASH'
-        use_merge_queue = params[:use_merge_queue] || false
+        use_merge_queue = params[:use_merge_queue]
 
         full_repo_name = "RevenueCat/#{repo_name}"
 
@@ -23,6 +23,14 @@ module Fastlane
         find_pr_params[:base_branch] = base_branch if base_branch
 
         pr_number = Helper::GitHubHelper.find_unique_open_pr_number(**find_pr_params)
+
+        if use_merge_queue.nil?
+          use_merge_queue = Helper::GitHubHelper.merge_queue_enabled?(
+            repo_name: full_repo_name,
+            pr_number: pr_number,
+            api_token: github_token
+          )
+        end
 
         if use_merge_queue
           Helper::GitHubHelper.enqueue_pr(
@@ -49,7 +57,8 @@ module Fastlane
       def self.details
         "Finds the open pull request from the specified branch (or the current git branch) " \
           "and merges it directly via the GitHub REST API. " \
-          "When use_merge_queue is true, the PR is added to the repository's merge queue instead. " \
+          "When the PR's base branch has a merge queue, the PR is added to that queue instead. " \
+          "use_merge_queue overrides the detection. " \
           "All required status checks must have passed for the merge to succeed."
       end
 
@@ -91,9 +100,9 @@ module Fastlane
                                          UI.user_error!("Invalid merge_method '#{value}'. Must be one of: #{valid.join(', ')}") unless valid.include?(value)
                                        end),
           FastlaneCore::ConfigItem.new(key: :use_merge_queue,
-                                       description: "If true, add the PR to the merge queue instead of merging directly",
+                                       description: "If true, add the PR to the merge queue instead of merging directly. " \
+                                                    "When omitted, the merge queue is used if the PR's base branch has one",
                                        optional: true,
-                                       default_value: false,
                                        type: Boolean)
         ]
       end
