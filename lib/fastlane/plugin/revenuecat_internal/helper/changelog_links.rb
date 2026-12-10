@@ -26,7 +26,8 @@ module Fastlane
         validate_repository_name!(internal_repo_name, 'internal repository name (repo_name)')
         validate_repository_name!(public_repo_name, 'public repository name (public_repo_name)')
         @internal_repo = "RevenueCat/#{internal_repo_name}"
-        @public_repo_url = "https://github.com/RevenueCat/#{public_repo_name}"
+        @public_repo = "RevenueCat/#{public_repo_name}"
+        @public_repo_url = "https://github.com/#{@public_repo}"
         @snapshot_tag = snapshot_tag
         @github_token = github_token
       end
@@ -39,8 +40,9 @@ module Fastlane
           internal_pr = " (#{pull_request_link(pull_request_repo, pr_number)})"
         end
 
-        title = entry.title_is_markdown ? entry.title : markdown_text(entry.title, preserve_code: true)
-        "* #{title}#{public_reference(entry.source_sha)}#{markdown_text(entry.attribution)}#{internal_pr}#{entry.extra_notes}"
+        parts = public_pr_import(entry.title, verified_pr) || { title: entry.title, attribution: entry.attribution }
+        title = entry.title_is_markdown ? parts[:title] : markdown_text(parts[:title], preserve_code: true)
+        "* #{title}#{public_reference(entry.source_sha)}#{parts[:contributor]}#{markdown_text(parts[:attribution])}#{internal_pr}#{entry.extra_notes}"
       end
 
       private
@@ -123,6 +125,22 @@ module Fastlane
         return escape_markdown(text) unless preserve_code
 
         text.gsub(TITLE_PART) { |part| Regexp.last_match(:code) ? part : escape_markdown(part) }
+      end
+
+      # The import-public-pr job of sdks-circleci-orb opens the internal PR as a bot, so the contributor is only in its title and body.
+      def public_pr_import(title, pull_request)
+        return unless pull_request
+
+        reference = title.match(/\A(?<title>.+) \(#{Regexp.escape(@public_repo)}#(?<number>[0-9]+)\) via @(?<contributor>[a-z0-9-]+)\z/i)
+        return unless reference
+
+        url = "#{@public_repo_url}/pull/#{reference[:number]}"
+        body = pull_request['body'].to_s.match(/\AImports #{Regexp.escape(url)} by @#{reference[:contributor]} at [0-9a-f]{40}, approved by @(?<approver>[a-z0-9-]+)\./i)
+        return unless body
+
+        { title: "[EXTERNAL] #{reference[:title]}",
+          contributor: " via **@#{reference[:contributor]}** (#{pull_request_link(@public_repo, reference[:number])})",
+          attribution: " via @#{body[:approver]}" }
       end
 
       def escape_markdown(text)

@@ -42,6 +42,37 @@ describe Fastlane::Helper::ChangelogLinks do
     expect(links.line(entry)).to eq("* Fix a typo #{public_link}#{credit} ([RevenueCat/purchases-ios_internal#13](https://github.com/RevenueCat/purchases-ios_internal/pull/13))")
   end
 
+  context 'with a PR imported from a public PR' do
+    let(:bot_credit) { ' via rc-public-pr-import (@rc-public-pr-import[bot])' }
+    let(:import_body) { "Imports https://github.com/RevenueCat/purchases/pull/42 by @contributor at #{'e' * 40}, approved by @reviewer.\n\nMerging this exports the change." }
+    let(:imported_pr) { pull_request.merge('body' => import_body) }
+    let(:public_pr_link) { '([RevenueCat/purchases#42](https://github.com/RevenueCat/purchases/pull/42))' }
+    let(:rendered_bot_credit) { ' via rc-public-pr-import (@rc-public-pr-import\\[bot\\])' }
+
+    def imported_line(title, pull_request)
+      links.line(entry_class.new(title: title, pr_reference: '#13', attribution: bot_credit, source_sha: source_sha, pull_request: pull_request))
+    end
+
+    it 'credits the contributor and the approver instead of the import bot' do
+      expect(imported_line('Fix a typo (RevenueCat/purchases#42) via @contributor', imported_pr))
+        .to eq("* \\[EXTERNAL\\] Fix a typo #{public_link} via **@contributor** #{public_pr_link} via @reviewer #{internal_link}")
+    end
+
+    it 'keeps the entry as it is when the title no longer names the public PR' do
+      expect(imported_line('Fix a typo', imported_pr)).to eq("* Fix a typo #{public_link}#{rendered_bot_credit} #{internal_link}")
+    end
+
+    it 'keeps a title that looks like an import when the body is not one' do
+      expect(imported_line('Fix a typo (RevenueCat/purchases#42) via @contributor', pull_request))
+        .to eq("* Fix a typo (RevenueCat/purchases#42) via @contributor #{public_link}#{rendered_bot_credit} #{internal_link}")
+    end
+
+    it 'keeps the entry as it is when the body imports another public PR' do
+      expect(imported_line('Fix a typo (RevenueCat/purchases#43) via @contributor', imported_pr))
+        .to eq("* Fix a typo (RevenueCat/purchases#43) via @contributor #{public_link}#{rendered_bot_credit} #{internal_link}")
+    end
+  end
+
   it 'renders titles and authors as text while retaining the generated links' do
     title = "Fix [reference](https://example.test)\n* Update <tag>\u202e"
     entry = entry_class.new(title: title, pr_reference: '#13', attribution: " via Jane\n* Doe (@jane-doe)", source_sha: source_sha, pull_request: pull_request)
