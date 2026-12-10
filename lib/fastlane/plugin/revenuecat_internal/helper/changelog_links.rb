@@ -14,30 +14,19 @@ module Fastlane
       def self.build(internal_repo_name, public_repo_name, **options)
         return unless public_repo_name
 
-        validate_snapshot_fallback_shas!(options[:snapshot_fallback_shas])
-        begin
-          new(internal_repo_name, public_repo_name, **options)
-        rescue FastlaneCore::Interface::FastlaneError => e
-          FastlaneCore::UI.important("#{e.message} Continuing without changelog links.")
-          nil
-        end
+        new(internal_repo_name, public_repo_name, **options)
+      rescue FastlaneCore::Interface::FastlaneError => e
+        FastlaneCore::UI.important("#{e.message} Continuing without changelog links.")
+        nil
       end
 
-      def self.validate_snapshot_fallback_shas!(shas)
-        return unless shas&.any? { |sha| !sha.kind_of?(String) || !COMMIT_SHA.match?(sha) }
-
-        FastlaneCore::UI.user_error!("snapshot_fallback_shas must contain full lowercase Git commit SHAs.")
-      end
-
-      def initialize(internal_repo_name, public_repo_name, snapshot_tag: nil, snapshot_fallback_shas: nil, github_token: nil)
+      def initialize(internal_repo_name, public_repo_name, snapshot_tag: nil, github_token: nil)
         validate_repository_name!(internal_repo_name, 'internal repository name (repo_name)')
         validate_repository_name!(public_repo_name, 'public repository name (public_repo_name)')
-        self.class.validate_snapshot_fallback_shas!(snapshot_fallback_shas)
         @internal_repo = "RevenueCat/#{internal_repo_name}"
         @public_repo = "RevenueCat/#{public_repo_name}"
         @public_repo_url = "https://github.com/#{@public_repo}"
         @snapshot_tag = snapshot_tag
-        @snapshot_fallback_shas = snapshot_fallback_shas
         @github_token = github_token
       end
 
@@ -71,7 +60,7 @@ module Fastlane
         return " ([`#{public_sha[0, 7]}`](#{@public_repo_url}/commit/#{public_sha}))" if public_sha
 
         problem = missing_public_commit_problem(source_sha, commits)
-        return snapshot_reference(problem) if use_snapshot?(source_sha, commits)
+        return snapshot_reference(problem) if @snapshot_tag
         return '' if commits.nil?
 
         FastlaneCore::UI.important("#{problem} Continuing without a public commit link for this entry.")
@@ -91,16 +80,8 @@ module Fastlane
       end
 
       def snapshot_reference(problem)
-        release = @snapshot_fallback_shas ? "release #{@snapshot_tag} as configured in snapshot_fallback_shas" : "hotfix #{@snapshot_tag}"
-        FastlaneCore::UI.important("#{problem} Using the public release snapshot for #{release}.")
+        FastlaneCore::UI.important("#{problem} Using the public release snapshot for hotfix #{@snapshot_tag}.")
         " ([public release snapshot](#{@public_repo_url}/tree/refs/tags/#{URI.encode_www_form_component(@snapshot_tag)}))"
-      end
-
-      def use_snapshot?(source_sha, commits)
-        return false unless @snapshot_tag
-        return true unless @snapshot_fallback_shas
-
-        @snapshot_fallback_shas.include?(source_sha) && !commits&.key?(source_sha)
       end
 
       def public_commits

@@ -75,12 +75,8 @@ module Fastlane
 
       # rubocop:disable Metrics/PerceivedComplexity
       def self.auto_generate_changelog_variants(repo_name, github_token, rate_limit_sleep, include_prereleases, hybrid_common_version, versions_file_path, target_tag = nil,
-                                                filter_labels: nil, exclude_labels: nil, cross_repo_pr_reference: '', include_purchases_js: false, fallback_pr_lookup: false, public_repo_name: nil, snapshot_fallback_shas: [])
-        if !snapshot_fallback_shas.empty? && (!public_repo_name || target_tag.to_s.empty?)
-          UI.important("Ignoring snapshot_fallback_shas. It requires public_repo_name and a target release tag.")
-          snapshot_fallback_shas = []
-        end
-        links = ChangelogLinks.build(repo_name, public_repo_name, snapshot_tag: target_tag, snapshot_fallback_shas: snapshot_fallback_shas, github_token: github_token)
+                                                filter_labels: nil, exclude_labels: nil, cross_repo_pr_reference: '', include_purchases_js: false, fallback_pr_lookup: false, public_repo_name: nil)
+        links = ChangelogLinks.build(repo_name, public_repo_name, github_token: github_token)
         filter_labels = nil if filter_labels&.empty?
         exclude_labels = nil if exclude_labels&.empty?
         cross_repo_pr_reference = cross_repo_pr_reference.to_s.strip

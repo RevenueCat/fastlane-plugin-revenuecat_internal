@@ -101,30 +101,6 @@ describe Fastlane::Helper::ChangelogLinks do
     end
   end
 
-  context 'with an explicitly allowed snapshot SHA on a regular release' do
-    let(:release_only_sha) { 'd' * 40 }
-    let(:links) { described_class.new('purchases_internal', 'purchases', snapshot_tag: '2.0.1', snapshot_fallback_shas: [release_only_sha]) }
-
-    it 'logs the override and links to the release snapshot for that SHA' do
-      entry = entry_class.new('Fix a typo', '#13', credit, release_only_sha, pull_request.merge('merge_commit_sha' => release_only_sha))
-      expect(FastlaneCore::UI).to receive(:important).with(/Source commit #{release_only_sha} has no match.*snapshot_fallback_shas/)
-
-      expect(links.line(entry)).to eq("* Fix a typo #{snapshot_link}#{credit} #{internal_link}")
-    end
-
-    it 'omits the commit link when a different SHA is missing' do
-      missing_sha = 'e' * 40
-      entry = entry_class.new('Fix a typo', '#13', credit, missing_sha, pull_request.merge('merge_commit_sha' => missing_sha))
-
-      expect(links.line(entry)).to eq("* Fix a typo#{credit} #{internal_link}")
-    end
-  end
-
-  it 'requires full SHAs for the snapshot override' do
-    expect { described_class.new('purchases_internal', 'purchases', snapshot_tag: '2.0.1', snapshot_fallback_shas: ['a1b2c3d']) }
-      .to raise_error(FastlaneCore::Interface::FastlaneError, /snapshot_fallback_shas must contain full lowercase Git commit SHAs/)
-  end
-
   context 'when two exports claim the same source SHA' do
     let(:git_history) { "#{public_sha}\t#{source_sha}\0#{mirrored_sha}\t#{source_sha}\0" }
 
@@ -177,25 +153,6 @@ describe Fastlane::Helper::ChangelogLinks do
         expect(FastlaneCore::UI).to have_received(:important).with(/Public commit history is unavailable for source commit #{source_sha}.*hotfix 2\.0\.1/)
       end
     end
-
-    context 'with an explicitly allowed snapshot SHA on a regular release' do
-      let(:links) { described_class.new('purchases_internal', 'purchases', snapshot_tag: '2.0.1', snapshot_fallback_shas: [source_sha]) }
-
-      it 'links the release tag only for the allowed SHA' do
-        allowed = entry_class.new('Fix a typo', '#13', credit, source_sha, pull_request)
-        other_sha = 'e' * 40
-        other = entry_class.new('Fix another typo', '#13', credit, other_sha, pull_request.merge('merge_commit_sha' => other_sha))
-        allow(FastlaneCore::UI).to receive(:important)
-
-        expect(links.line(allowed)).to eq("* Fix a typo #{snapshot_link}#{credit} #{internal_link}")
-        expect(links.line(other)).to eq("* Fix another typo#{credit} #{internal_link}")
-      end
-    end
-  end
-
-  it 'fails instead of dropping links when build receives an invalid snapshot SHA' do
-    expect { described_class.build('purchases_internal', 'purchases', snapshot_tag: '2.0.1', snapshot_fallback_shas: ['a1b2c3d']) }
-      .to raise_error(FastlaneCore::Interface::FastlaneError, /snapshot_fallback_shas must contain full lowercase Git commit SHAs/)
   end
 
   it 'identifies an invalid public repository name and its value' do

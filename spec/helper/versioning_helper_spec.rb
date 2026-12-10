@@ -1273,12 +1273,10 @@ describe Fastlane::Helper::VersioningHelper do
       end
     end
 
-    it 'uses the target release tag for an explicitly allowlisted commit without a public SHA' do
+    it 'does not link the release snapshot for a commit missing from the public history' do
       allow(Open3).to receive(:capture3).and_return(['', '', instance_double(Process::Status, success?: true)])
 
-      notes = linked_changelogs(snapshot_fallback_shas: [sha])
-
-      expect(notes[:with_pr_references]).to eq("### 🔄 Other Changes\n* Update things ([public release snapshot](https://github.com/RevenueCat/purchases/tree/refs/tags/1.2.0)) via Jane Doe")
+      expect(linked_changelogs[:with_pr_references]).to eq("### 🔄 Other Changes\n* Update things via Jane Doe")
     end
 
     context 'when the selected PR has a different merge SHA' do
