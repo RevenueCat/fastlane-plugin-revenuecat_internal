@@ -58,6 +58,11 @@ describe Fastlane::Helper::ChangelogLinks do
         .to eq("* \\[EXTERNAL\\] Fix a typo #{public_link} via **@contributor** #{public_pr_link} via @reviewer #{internal_link}")
     end
 
+    it 'does not repeat an [EXTERNAL] prefix added to the title' do
+      expect(imported_line('[EXTERNAL] Fix a typo (RevenueCat/purchases#42) via @contributor', imported_pr))
+        .to eq("* \\[EXTERNAL\\] Fix a typo #{public_link} via **@contributor** #{public_pr_link} via @reviewer #{internal_link}")
+    end
+
     it 'keeps the entry as it is when the title no longer names the public PR' do
       expect(imported_line('Fix a typo', imported_pr)).to eq("* Fix a typo #{public_link}#{rendered_bot_credit} #{internal_link}")
     end
