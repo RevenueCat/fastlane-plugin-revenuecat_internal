@@ -3,6 +3,7 @@ require 'fastlane_core/configuration/config_item'
 require 'fastlane_core/ui/ui'
 require 'rest-client'
 require 'json'
+require_relative '../helper/release_tags_helper'
 
 module Fastlane
   UI = FastlaneCore::UI unless Fastlane.const_defined?(:UI)
@@ -21,8 +22,21 @@ module Fastlane
         branch = Actions.git_branch if branch == ""
 
         headers = { "Circle-Token" => circle_token, "Content-Type" => "application/json", "Accept" => "application/json" }
-        data = { parameters: { 'action' => action }, branch: branch }
-        url = "https://circleci.com/api/v2/project/github/RevenueCat/#{params[:repo_name]}/pipeline"
+        project_url = "https://circleci.com/api/v2/project/github/RevenueCat/#{repo_name}"
+        sdk_folder = Helper::ReleaseTagsHelper.tag_prefix.chomp('/')
+        if sdk_folder.empty?
+          data = { parameters: { 'action' => action }, branch: branch }
+          url = "#{project_url}/pipeline"
+        else
+          # CircleCI rejects `/pipeline` in the monorepo project, which checks out code through the GitHub App.
+          data = {
+            definition_id: sdk_pipeline_id(repo_name, project_url, sdk_folder, headers),
+            config: { branch: branch },
+            checkout: { branch: branch },
+            parameters: { 'action' => action, 'sdk_root' => sdk_folder }
+          }
+          url = "#{project_url}/pipeline/run"
+        end
 
         resp = RestClient.post(url, data.to_json, headers)
         UI.user_error!("Error triggering CircleCI pipeline. Error: #{resp.body}") unless resp.code == 201
@@ -33,8 +47,18 @@ module Fastlane
         UI.important("Workflow: #{workflow_url}")
       end
 
+      private_class_method def self.sdk_pipeline_id(repo_name, project_url, sdk_folder, headers)
+        project_id = JSON.parse(RestClient.get(project_url, headers).body)["id"]
+        definitions = JSON.parse(RestClient.get("https://circleci.com/api/v2/projects/#{project_id}/pipeline-definitions", headers).body)["items"]
+        config_path = "#{sdk_folder}/.circleci/config.yml"
+        definition = definitions.find { |candidate| candidate.dig("config_source", "file_path") == config_path }
+        UI.user_error!("No pipeline in #{repo_name}'s CircleCI project reads #{config_path}. Create the SDK's pipeline first.") unless definition
+
+        definition["id"]
+      end
+
       def self.description
-        "Triggers a CircleCI pipeline passing an action as a parameter"
+        "Triggers a CircleCI pipeline passing an action as a parameter. In the SDK monorepo, it runs the pipeline of the SDK's folder."
       end
 
       def self.authors

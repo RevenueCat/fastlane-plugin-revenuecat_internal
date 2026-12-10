@@ -786,6 +786,27 @@ module Fastlane
         end
       end
 
+      # @return [Boolean] Whether the pull request's base branch has a merge queue
+      def self.merge_queue_enabled?(repo_name:, pr_number:, api_token:)
+        owner, name = repo_name.split('/')
+        query = {
+          query: "query { repository(owner: \"#{owner}\", name: \"#{name}\") { pullRequest(number: #{pr_number}) { mergeQueue { id } } } }"
+        }
+
+        response = github_api_call_with_retry(
+          server_url: "https://api.github.com", http_method: 'POST',
+          path: '/graphql', body: query, api_token: api_token
+        )
+
+        graphql_errors = response[:json]['errors']
+        if graphql_errors && !graphql_errors.empty?
+          error_messages = graphql_errors.map { |e| e['message'] }.join(', ')
+          UI.user_error!("Failed to check the merge queue for PR ##{pr_number}: #{error_messages}")
+        end
+
+        !response[:json].dig('data', 'repository', 'pullRequest', 'mergeQueue').nil?
+      end
+
       # Adds a pull request to the repository's merge queue using the GraphQL
       # enqueuePullRequest mutation.
       #

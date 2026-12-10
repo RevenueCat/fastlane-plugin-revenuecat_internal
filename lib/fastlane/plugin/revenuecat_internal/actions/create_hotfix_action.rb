@@ -2,6 +2,7 @@ require 'fastlane/action'
 require 'fastlane_core/configuration/config_item'
 require 'uri'
 require_relative '../helper/github_helper'
+require_relative '../helper/release_tags_helper'
 require_relative '../helper/revenuecat_internal_helper'
 require_relative '../helper/versioning_helper'
 
@@ -9,7 +10,7 @@ module Fastlane
   module Actions
     class CreateHotfixAction < Action
       REQUESTED_VERSION_PATTERN = /\A\d+(\.\d+\.\d+)?\z/
-      STABLE_TAG_PATTERN = /\A\d+\.\d+\.\d+(\+[0-9A-Za-z.-]+)?\z/
+      STABLE_VERSION_PATTERN = /\A\d+\.\d+\.\d+(\+[0-9A-Za-z.-]+)?\z/
 
       # rubocop:disable Metrics/PerceivedComplexity
       def self.run(params)
@@ -48,18 +49,22 @@ module Fastlane
         end
 
         Actions.sh('git', 'fetch', '--force', 'origin', 'refs/tags/*:refs/tags/*', *default_branch)
-        tags = Actions.sh('git', 'tag', log: false).split("\n")
-        tag = resolve_tag(requested_version, tags)
-        next_version = next_patch_version(tag)
+        versions = Helper::ReleaseTagsHelper.versions
+        version = resolve_version(requested_version, versions)
+        tag = Helper::ReleaseTagsHelper.tag_for_version(version)
+        next_version = next_patch_version(version)
+        release_tag = Helper::ReleaseTagsHelper.tag_for_version(next_version)
         changelog_options = {}
+        # Public SDK repositories tag releases without the monorepo folder prefix.
         links = Helper::ChangelogLinks.build(repo_name, public_repo_name, snapshot_tag: next_version)
         changelog_options[:links] = links if links
         next_core_version = core_version(next_version)
-        if tags.any? { |existing_tag| core_version(existing_tag) == next_core_version }
-          UI.user_error!("#{next_core_version} is already released. Hotfix #{next_core_version} instead of #{tag}.")
+        if versions.any? { |existing_version| core_version(existing_version) == next_core_version }
+          UI.user_error!("#{next_core_version} is already released. Hotfix #{next_core_version} instead of #{version}.")
         end
         if pr_number
           UI.user_error!("#{tag} already contains #{fix_sha}, so there is nothing to hotfix.") if git_succeeds?('merge-base', '--is-ancestor', fix_sha, tag)
+          ensure_fix_is_inside_sdk_folder(pr_number, fix_sha)
 
           author_name = Actions.sh('git', 'log', '-1', '--format=%an', fix_sha, log: false).strip
           changelog = Helper::VersioningHelper.changelog_for_pull_request(pull_request, author_name, **changelog_options)
@@ -67,7 +72,7 @@ module Fastlane
         end
 
         base_branch = "hotfix/#{tag}"
-        release_branch = "release/#{next_version}"
+        release_branch = "release/#{release_tag}"
         UI.important("Hotfix of #{change_summary} on #{tag}: release PR #{release_branch} into #{base_branch}")
         UI.message("Changelog:\n#{changelog}") if changelog
 
@@ -98,10 +103,10 @@ module Fastlane
         end
 
         unless progress[:bumped]
-          Helper::RevenuecatInternalHelper.replace_version_number(tag,
+          Helper::RevenuecatInternalHelper.replace_version_number(version,
                                                                   next_version,
-                                                                  version_files_on(tag, params[:files_to_update]),
-                                                                  version_files_on(tag, params[:files_to_update_without_prerelease_modifiers]),
+                                                                  version_files_on(version, params[:files_to_update]),
+                                                                  version_files_on(version, params[:files_to_update_without_prerelease_modifiers]),
                                                                   params[:files_to_update_on_latest_stable_releases])
           if pr_number && (omit_pr_references_in_changelog_files || (public_repo_name && !links))
             changelog_in_files = Helper::VersioningHelper.changelog_for_pull_request(pull_request, author_name, include_pr_references: false)
@@ -116,33 +121,33 @@ module Fastlane
         release_pr_url = open_pr_url(repo_name, release_branch, base_branch, github_pr_token)
         if release_pr_url.nil?
           body = pr_number ? "Hotfix of ##{pr_number} on #{tag}.\n\n#{changelog}" : "Hotfix on #{tag}.\n\n#{changelog}"
-          release_pr_url = Helper::RevenuecatInternalHelper.create_pr("Release/#{next_version}", body, repo_name, base_branch, release_branch, github_pr_token, labels: ['pr:next_release'])
+          release_pr_url = Helper::RevenuecatInternalHelper.create_pr("Release #{release_tag}", body, repo_name, base_branch, release_branch, github_pr_token, labels: ['pr:next_release'])
           if pr_number
             github_api('POST', repo_name, "/issues/#{pr_number}/comments", github_pr_token,
-                       body: { body: "Hotfix release PR for #{tag}: #{release_pr_url}\n\n#{next_steps(release_pr_url, next_version, base_branch)}" })
+                       body: { body: "Hotfix release PR for #{tag}: #{release_pr_url}\n\n#{next_steps(release_pr_url, next_version, release_tag, base_branch)}" })
           end
         end
 
         Actions.sh('git', 'checkout', starting_branch) if UI.interactive?
-        UI.success("Hotfix release PR: #{release_pr_url}\n#{next_steps(release_pr_url, next_version, base_branch)}")
+        UI.success("Hotfix release PR: #{release_pr_url}\n#{next_steps(release_pr_url, next_version, release_tag, base_branch)}")
         release_pr_url
       end
       # rubocop:enable Metrics/PerceivedComplexity
 
-      def self.resolve_tag(requested_version, tags)
-        candidates = tags.grep(STABLE_TAG_PATTERN)
+      def self.resolve_version(requested_version, versions)
+        candidates = versions.grep(STABLE_VERSION_PATTERN)
         candidates = if requested_version.include?('.')
-                       candidates.select { |tag| core_version(tag) == requested_version }
+                       candidates.select { |version| core_version(version) == requested_version }
                      else
-                       candidates.select { |tag| tag.split('.').first == requested_version }
+                       candidates.select { |version| version.split('.').first == requested_version }
                      end
         UI.user_error!("No release tag matches #{requested_version}.") if candidates.empty?
 
-        candidates.max_by { |tag| Gem::Version.new(core_version(tag)) }
+        candidates.max_by { |version| Gem::Version.new(core_version(version)) }
       end
 
-      def self.next_patch_version(tag)
-        core, metadata = tag.split(DELIMITER_BUILD_METADATA, 2)
+      def self.next_patch_version(version)
+        core, metadata = version.split(DELIMITER_BUILD_METADATA, 2)
         major, minor, patch = core.split('.')
         next_core = "#{major}.#{minor}.#{patch.to_i + 1}"
         metadata ? "#{next_core}#{DELIMITER_BUILD_METADATA}#{metadata}" : next_core
@@ -201,8 +206,8 @@ module Fastlane
         UI.user_error!("#{dependency_repo} has no #{version} release.") if response[:status] == 404
       end
 
-      private_class_method def self.next_steps(release_pr_url, next_version, base_branch)
-        "Approve #{release_pr_url} but don't merge it: approval tags #{next_version}, then CircleCI deploys it and merges the PR into `#{base_branch}`. " \
+      private_class_method def self.next_steps(release_pr_url, next_version, release_tag, base_branch)
+        "Approve #{release_pr_url} but don't merge it: approval tags #{release_tag}, then CircleCI deploys it and merges the PR into `#{base_branch}`. " \
           "Then delete `#{base_branch}` and add #{next_version} to `CHANGELOG.md` on main. " \
           "RELEASING.md lists any steps specific to this repo."
       end
@@ -222,10 +227,13 @@ module Fastlane
         return if git_succeeds?('cherry-pick', '-x', fix_sha)
 
         conflicted = !Actions.sh('git', 'diff', '--name-only', '--diff-filter=U', log: false).strip.empty?
-        command = "bundle exec fastlane hotfix pr:#{pr_number} version:#{core_version(tag)}"
+        sdk_folder = Helper::ReleaseTagsHelper.tag_prefix
+        command = "bundle exec fastlane hotfix pr:#{pr_number} version:#{core_version(tag.delete_prefix(sdk_folder))}"
         if conflicted && UI.interactive?
           UI.user_error!("Cherry-picking #{fix_sha} onto #{release_branch} conflicts. Resolve the conflicts, run `git cherry-pick --continue`, then rerun `#{command}`.")
         end
+
+        command = "cd #{sdk_folder} && #{command}" unless sdk_folder.empty?
 
         Actions.sh('git', 'cherry-pick', '--abort', error_callback: ->(_) {})
         if conflicted
@@ -240,6 +248,20 @@ module Fastlane
                      body: { body: "Hotfix on #{tag} failed: cherry-picking #{fix_sha} #{failure}. #{next_step}" })
         end
         UI.user_error!("Cherry-picking #{fix_sha} onto #{release_branch} #{failure}. See the git output above.")
+      end
+
+      private_class_method def self.ensure_fix_is_inside_sdk_folder(pr_number, fix_sha)
+        sdk_folder = Helper::ReleaseTagsHelper.tag_prefix
+        return if sdk_folder.empty?
+
+        # git quotes paths with non-ASCII characters unless core.quotepath is off
+        changed_files = Actions.sh('git', '-c', 'core.quotepath=false', 'diff', '--no-renames', '--no-relative', '--name-only', "#{fix_sha}^1", fix_sha, log: false).split("\n")
+        outside_files = changed_files.reject { |file| file.start_with?(sdk_folder) }
+        return if outside_files.empty?
+
+        listed_files = outside_files.first(3).join(', ')
+        listed_files += " and #{outside_files.size - 3} more" if outside_files.size > 3
+        UI.user_error!("PR ##{pr_number} changes files outside #{sdk_folder}: #{listed_files}. A hotfix can only carry changes to the SDK's own folder.")
       end
 
       private_class_method def self.git_succeeds?(*command)

@@ -1655,6 +1655,48 @@ describe Fastlane::Helper::GitHubHelper do
     end
   end
 
+  describe '.merge_queue_enabled?' do
+    let(:repo_name) { 'RevenueCat/mock-repo-name' }
+    let(:pr_number) { 42 }
+    let(:api_token) { 'mock-github-token' }
+
+    def stub_merge_queue_query(json)
+      expect(Fastlane::Helper::GitHubHelper).to receive(:github_api_call_with_retry)
+        .with(
+          server_url: 'https://api.github.com',
+          http_method: 'POST',
+          path: '/graphql',
+          body: { query: 'query { repository(owner: "RevenueCat", name: "mock-repo-name") { pullRequest(number: 42) { mergeQueue { id } } } }' },
+          api_token: api_token
+        )
+        .and_return({ json: json })
+    end
+
+    it 'returns true when the base branch has a merge queue' do
+      stub_merge_queue_query({ 'data' => { 'repository' => { 'pullRequest' => { 'mergeQueue' => { 'id' => 'MQ_fake' } } } } })
+
+      expect(
+        Fastlane::Helper::GitHubHelper.merge_queue_enabled?(repo_name: repo_name, pr_number: pr_number, api_token: api_token)
+      ).to be true
+    end
+
+    it 'returns false when the base branch has no merge queue' do
+      stub_merge_queue_query({ 'data' => { 'repository' => { 'pullRequest' => { 'mergeQueue' => nil } } } })
+
+      expect(
+        Fastlane::Helper::GitHubHelper.merge_queue_enabled?(repo_name: repo_name, pr_number: pr_number, api_token: api_token)
+      ).to be false
+    end
+
+    it 'raises error if GraphQL response contains errors' do
+      stub_merge_queue_query({ 'errors' => [{ 'message' => 'Could not resolve to a PullRequest' }] })
+
+      expect do
+        Fastlane::Helper::GitHubHelper.merge_queue_enabled?(repo_name: repo_name, pr_number: pr_number, api_token: api_token)
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /Failed to check the merge queue for PR #42: Could not resolve to a PullRequest/)
+    end
+  end
+
   describe '.enqueue_pr' do
     let(:repo_name) { 'RevenueCat/mock-repo-name' }
     let(:pr_number) { 42 }
