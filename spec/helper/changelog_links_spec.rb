@@ -49,6 +49,13 @@ describe Fastlane::Helper::ChangelogLinks do
     expect(links.line(entry)).to eq("* Fix \\[reference\\](https://example.test) \\* Update \\<tag\\> #{public_link} via Jane \\* Doe (@jane-doe) #{internal_link}")
   end
 
+  it 'keeps references that name their repository linkable and escapes bare ones' do
+    title = 'Follow up on RevenueCat/purchases-ios_internal#41 and #42'
+    entry = entry_class.new(title: title, pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
+
+    expect(links.line(entry)).to eq("* Follow up on RevenueCat/purchases-ios_internal#41 and \\#42 #{public_link}#{credit} #{internal_link}")
+  end
+
   it 'preserves a code span and an intraword underscore in a title' do
     entry = entry_class.new(title: 'add `CheckpointResult` result_container', pr_reference: '#13', attribution: credit, source_sha: source_sha, pull_request: pull_request)
 

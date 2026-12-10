@@ -10,6 +10,8 @@ module Fastlane
       REPOSITORY_NAME = /\A[a-z0-9_.-]+\z/i
       COMMIT_SHA = /\A[0-9a-f]{40}\z/
       TITLE_PART = /(?<code>(?<ticks>(?<![\\\x60])\x60+(?!\x60)).*?(?<!\x60)\k<ticks>(?!\x60))|[^\x60]+|\x60+/
+      # GitHub links a reference that names its repository to that repository. A bare #123 would link to the public repository.
+      ESCAPED_PART = %r{(?<reference>(?<![\w./-])[a-z0-9][a-z0-9-]*/[a-z0-9][\w.-]*#[0-9]+\b)|[\\\x60*\[\]<>~|&#]|(?<![[:alnum:]])_|_(?![[:alnum:]])}i
 
       def self.build(internal_repo_name, public_repo_name, **options)
         return unless public_repo_name
@@ -124,7 +126,7 @@ module Fastlane
       end
 
       def escape_markdown(text)
-        text.gsub(/[\\\x60*\[\]<>~|&#]|(?<![[:alnum:]])_|_(?![[:alnum:]])/) { |character| "\\#{character}" }
+        text.gsub(ESCAPED_PART) { |part| Regexp.last_match(:reference) ? part : "\\#{part}" }
       end
     end
   end
