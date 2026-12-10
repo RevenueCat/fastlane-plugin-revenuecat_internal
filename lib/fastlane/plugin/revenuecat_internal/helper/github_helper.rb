@@ -125,6 +125,33 @@ module Fastlane
         attempt_pr_lookup_from_commit_message(sha, fallback_commit_message, github_token, rate_limit_sleep, repo_name, base_branch)
       end
 
+      SQUASH_PR_SUFFIX = / \(#[1-9][0-9]*\)\z/
+
+      def self.verified_changelog_pr(pull_request, sha, repository, github_token)
+        return unless pull_request
+
+        number = pull_request['number']
+        candidate = pull_request
+        candidate = fetch_changelog_pr(repository, number, github_token) unless candidate['merge_commit_sha']
+        if candidate && candidate['number'] == number && candidate['merged_at'] && sha && candidate['merge_commit_sha'] == sha
+          return candidate
+        end
+
+        UI.important("Could not verify #{repository}##{number} for source commit #{sha}. Continuing without its PR links.")
+        nil
+      end
+
+      private_class_method def self.fetch_changelog_pr(repository, number, github_token)
+        return unless number.kind_of?(Integer) && number.positive? && !github_token.to_s.empty?
+
+        response = github_api_call_with_retry(server_url: 'https://api.github.com',
+                                              path: "/repos/#{repository}/pulls/#{number}",
+                                              http_method: 'GET',
+                                              body: {},
+                                              api_token: github_token)
+        JSON.parse(response[:body])
+      end
+
       # The `base:` qualifier in the search above only finds PRs opened directly
       # against +base_branch+. Stacked pull requests target the branch below them in
       # the stack, so merging a stack lands one squashed commit per PR on the base

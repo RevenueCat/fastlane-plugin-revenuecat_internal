@@ -1,4 +1,44 @@
 describe Fastlane::Helper::GitHubHelper do
+  describe '.verified_changelog_pr' do
+    let(:sha) { 'a' * 40 }
+    let(:repository) { 'RevenueCat/purchases_internal' }
+    let(:selected_pr) { { 'number' => 13 } }
+
+    def stub_pr_request(response)
+      allow(described_class).to receive(:github_api_call_with_retry)
+        .with(server_url: 'https://api.github.com', path: "/repos/#{repository}/pulls/13", http_method: 'GET', body: {}, api_token: 'mock-token')
+        .and_return({ body: response.to_json })
+    end
+
+    it 'fetches details for a search result and verifies its merge SHA' do
+      verified_pr = selected_pr.merge('merged_at' => '2026-11-24T12:00:00Z', 'merge_commit_sha' => sha)
+      stub_pr_request(verified_pr)
+
+      expect(described_class.verified_changelog_pr(selected_pr, sha, repository, 'mock-token')).to eq(verified_pr)
+    end
+
+    it 'uses a PR that already has its merge SHA without fetching it' do
+      verified_pr = selected_pr.merge('merged_at' => '2026-11-24T12:00:00Z', 'merge_commit_sha' => sha)
+      expect(described_class).not_to receive(:github_api_call_with_retry)
+
+      expect(described_class.verified_changelog_pr(verified_pr, sha, repository, 'mock-token')).to eq(verified_pr)
+    end
+
+    it 'warns and omits the link when the PR merged as another commit' do
+      stub_pr_request(selected_pr.merge('merged_at' => '2026-11-24T12:00:00Z', 'merge_commit_sha' => 'b' * 40))
+      expect(FastlaneCore::UI).to receive(:important).with(/Could not verify .*#13.*#{sha}.*without its PR links/)
+
+      expect(described_class.verified_changelog_pr(selected_pr, sha, repository, 'mock-token')).to be_nil
+    end
+
+    it 'fails instead of dropping the link when GitHub cannot return the PR' do
+      allow(described_class).to receive(:github_api_call_with_retry) { FastlaneCore::UI.user_error!('GitHub responded with 502') }
+
+      expect { described_class.verified_changelog_pr(selected_pr, sha, repository, 'mock-token') }
+        .to raise_error(FastlaneCore::Interface::FastlaneError, 'GitHub responded with 502')
+    end
+  end
+
   describe '.get_pr_resp_items_for_sha' do
     let(:base_branch) { 'main' }
     let(:server_url) { 'https://api.github.com' }

@@ -1,6 +1,7 @@
 require 'fastlane_core/ui/ui'
 require 'fastlane/action'
 require 'fastlane/actions/github_api'
+require_relative 'changelog_links'
 require_relative 'github_helper'
 require_relative 'release_tags_helper'
 require_relative 'update_hybrids_versions_file_helper'
@@ -27,10 +28,10 @@ module Fastlane
     class VersioningHelper
       # This assumes all hybrids have the same format in the VERSIONS.md.
       # When doing .gsub(/[[:space:]]/, '').split('|'), the first item is "", that's why the indexes here start with 1
-      ChangelogEntry = Struct.new(:title, :pr_reference, :attribution) do
+      ChangelogEntry = Struct.new(:title, :pr_reference, :attribution, :source_sha, :pull_request, :pull_request_repo, :extra_notes, :title_is_markdown, keyword_init: true) do
         def line(include_pr_reference: true)
           reference = " (#{pr_reference})" if include_pr_reference && pr_reference
-          "* #{title}#{reference}#{attribution}"
+          "* #{title}#{reference}#{attribution}#{extra_notes}"
         end
       end
 
@@ -60,12 +61,22 @@ module Fastlane
         return calculate_next_version(old_version, type_of_bump, false), type_of_bump
       end
 
+      def self.omit_changelog_pr_references?(omit_pr_references, public_repo_name)
+        return false unless omit_pr_references
+        return true unless public_repo_name
+
+        UI.important("public_repo_name takes precedence over omit_pr_references_in_changelog_files. Remove omit_pr_references_in_changelog_files from this Fastfile action.")
+        false
+      end
+
       def self.auto_generate_changelog(*arguments, **options)
         auto_generate_changelog_variants(*arguments, **options)[:with_pr_references]
       end
 
       # rubocop:disable Metrics/PerceivedComplexity
-      def self.auto_generate_changelog_variants(repo_name, github_token, rate_limit_sleep, include_prereleases, hybrid_common_version, versions_file_path, target_tag = nil, filter_labels: nil, exclude_labels: nil, cross_repo_pr_reference: '', include_purchases_js: false, fallback_pr_lookup: false)
+      def self.auto_generate_changelog_variants(repo_name, github_token, rate_limit_sleep, include_prereleases, hybrid_common_version, versions_file_path, target_tag = nil,
+                                                filter_labels: nil, exclude_labels: nil, cross_repo_pr_reference: '', include_purchases_js: false, fallback_pr_lookup: false, public_repo_name: nil)
+        links = ChangelogLinks.build(repo_name, public_repo_name, github_token: github_token)
         filter_labels = nil if filter_labels&.empty?
         exclude_labels = nil if exclude_labels&.empty?
         cross_repo_pr_reference = cross_repo_pr_reference.to_s.strip
@@ -84,8 +95,8 @@ module Fastlane
           name = commit["commit"]["author"]["name"]
 
           sha = commit["sha"]
-          items, mirrored_repo_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
-
+          message = commit["commit"]["message"].lines.first.to_s.strip
+          items, mirrored_pr_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
           case items.size
           when 1
             item = items.first
@@ -94,7 +105,13 @@ module Fastlane
             next if filter_labels && (all_labels & filter_labels.map(&:downcase).to_set).empty?
             next if exclude_labels && !(all_labels & exclude_labels.map(&:downcase).to_set).empty?
 
-            entry = add_pull_request_to_changelog_sections(changelog_sections, item, name, mirrored_repo_reference || cross_repo_pr_reference)
+            entry = if mirrored_pr_reference
+                      mirrored_repo = "RevenueCat/#{mirrored_pr_reference[:repo_name]}"
+                      # Public commits name the internal commit they were exported from, and get_mirrored_pr_items checked that the PR merged as it.
+                      add_pull_request_to_changelog_sections(changelog_sections, item, name, mirrored_repo, mirrored_pr_reference[:origin_sha], pull_request_repo: mirrored_repo)
+                    else
+                      add_pull_request_to_changelog_sections(changelog_sections, item, name, cross_repo_pr_reference, sha)
+                    end
             next if entry.nil?
 
             if all_labels.include?("pr:phc_dependencies") && last_phc_dep_entry.nil?
@@ -103,9 +120,8 @@ module Fastlane
           when 0
             unless filter_labels
               UI.important("Cannot find pull request associated to #{sha}. Using commit information and adding it to the Other section")
-              message = commit["commit"]["message"].lines.first.to_s.strip
-              name = commit["commit"]["author"]["name"]
-              changelog_sections[:other].push(ChangelogEntry.new(message, nil, " via #{name}"))
+              message = message.sub(GitHubHelper::SQUASH_PR_SUFFIX, '') if links
+              changelog_sections[:other].push(ChangelogEntry.new(title: message, attribution: " via #{name}", source_sha: sha))
             end
           else
             pr_numbers = items.map { |multi_item| "##{multi_item['number']}" }.join(', ')
@@ -114,26 +130,30 @@ module Fastlane
         end
 
         if last_phc_dep_entry && hybrid_common_version && versions_file_path
-          last_phc_dep_entry.attribution << native_releases_links(github_token, hybrid_common_version, versions_file_path, include_purchases_js: include_purchases_js)
+          last_phc_dep_entry.extra_notes = native_releases_links(github_token, hybrid_common_version, versions_file_path, include_purchases_js: include_purchases_js)
         end
 
-        {
-          with_pr_references: build_changelog_sections(changelog_sections),
-          without_pr_references: build_changelog_sections(changelog_sections, include_pr_references: false)
-        }
+        without_pr_references = build_changelog_sections(changelog_sections, include_pr_references: false)
+        with_pr_references = if public_repo_name && !links
+                               without_pr_references
+                             else
+                               build_changelog_sections(changelog_sections, links: links)
+                             end
+        { with_pr_references: with_pr_references, without_pr_references: without_pr_references }
       end
       # rubocop:enable Metrics/PerceivedComplexity
 
-      def self.changelog_for_pull_request(pull_request, author_name, include_pr_references: true)
+      def self.changelog_for_pull_request(pull_request, author_name, include_pr_references: true, links: nil)
         changelog_sections = empty_changelog_sections
-        add_pull_request_to_changelog_sections(changelog_sections, pull_request, author_name, '')
-        build_changelog_sections(changelog_sections, include_pr_references: include_pr_references)
+        add_pull_request_to_changelog_sections(changelog_sections, pull_request, author_name, '', pull_request['merge_commit_sha'])
+        build_changelog_sections(changelog_sections, include_pr_references: include_pr_references, links: links)
       end
 
-      def self.changelog_for_dependency_update(changelog_entry)
+      def self.changelog_for_dependency_update(changelog_entry, links: nil)
         changelog_sections = empty_changelog_sections
-        changelog_sections[:revenuecat_sdk][:dependency_updates].push(ChangelogEntry.new(changelog_entry, nil, ''))
-        build_changelog_sections(changelog_sections)
+        title, newline, notes = changelog_entry.partition("\n")
+        changelog_sections[:revenuecat_sdk][:dependency_updates].push(ChangelogEntry.new(title: title, attribution: '', extra_notes: "#{newline}#{notes}", title_is_markdown: true))
+        build_changelog_sections(changelog_sections, links: links)
       end
 
       def self.platform_changelogs(releases, platform)
@@ -345,11 +365,16 @@ module Fastlane
         }
       end
 
-      private_class_method def self.add_pull_request_to_changelog_sections(changelog_sections, item, author_name, cross_repo_pr_reference)
+      private_class_method def self.add_pull_request_to_changelog_sections(changelog_sections, item, author_name, cross_repo_pr_reference, source_sha, pull_request_repo: nil)
         types_of_change = get_type_of_change_from_pr_info(item)
         return nil if types_of_change.include?("pr:next_release") || types_of_change.include?("pr:changelog_ignore")
 
-        entry = ChangelogEntry.new(item['title'], "#{cross_repo_pr_reference}##{item['number']}", " via #{author_name} (@#{item['user']['login']})")
+        entry = ChangelogEntry.new(title: item['title'],
+                                   pr_reference: "#{cross_repo_pr_reference}##{item['number']}",
+                                   attribution: " via #{author_name} (@#{item['user']['login']})",
+                                   source_sha: source_sha,
+                                   pull_request: item,
+                                   pull_request_repo: pull_request_repo)
         section = get_section_depending_on_types_of_change(types_of_change)
         sdk_section = types_of_change.include?("pr:revenuecatui") ? :revenuecatui_sdk : :revenuecat_sdk
 
@@ -367,8 +392,10 @@ module Fastlane
         entry
       end
 
-      private_class_method def self.build_changelog_sections(changelog_sections, include_pr_references: true)
-        lines = ->(entries) { entries.map { |entry| entry.line(include_pr_reference: include_pr_references) }.join("\n") }
+      private_class_method def self.build_changelog_sections(changelog_sections, include_pr_references: true, links: nil)
+        lines = lambda do |entries|
+          entries.map { |entry| links ? links.line(entry) : entry.line(include_pr_reference: include_pr_references) }.join("\n")
+        end
         sections = []
         standard_sections = [
           [:breaking_changes, "### 💥 Breaking Changes"],
@@ -464,13 +491,13 @@ module Fastlane
         type_of_bump
       end
 
-      # Returns the PRs that put +commit+ on +base_branch+, and the "owner/repo" to reference them
-      # with when they belong to the repo the commit was mirrored from (nil otherwise).
+      # Returns the PRs that put +commit+ on +base_branch+, and the commit's mirrored_pr_reference when
+      # they belong to the repo the commit was mirrored from (nil otherwise).
       private_class_method def self.get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
         mirrored_pr_reference = Helper::GitHubHelper.mirrored_pr_reference(commit["commit"]["message"])
         if mirrored_pr_reference
           mirrored_items = Helper::GitHubHelper.get_mirrored_pr_items(mirrored_pr_reference, github_token, rate_limit_sleep)
-          return [mirrored_items, "RevenueCat/#{mirrored_pr_reference[:repo_name]}"] unless mirrored_items.empty?
+          return [mirrored_items, mirrored_pr_reference] unless mirrored_items.empty?
         end
 
         fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
