@@ -2,6 +2,7 @@ require 'fastlane_core/ui/ui'
 require 'fastlane/action'
 require 'fileutils'
 require 'json'
+require 'pathname'
 require 'rbconfig'
 require 'tmpdir'
 
@@ -17,6 +18,71 @@ module Fastlane
       # layout_changed is sentry-cli's status for an odiff dimension change; it is
       # a real change and must be uploaded like changed/added, not skipped.
       CHANGED_STATUSES = %w[changed layout_changed added].freeze
+
+      def self.with_staged_snapshots(snapshots)
+        UI.user_error!("No snapshots provided for Sentry upload") if snapshots.nil? || snapshots.empty?
+
+        relative_paths = snapshots.map { |snapshot| snapshot_value(snapshot, :relative_path) }
+        duplicate_paths = relative_paths.tally.select { |_, count| count > 1 }.keys
+        unless duplicate_paths.empty?
+          UI.user_error!("Duplicate Sentry snapshot paths: #{duplicate_paths.join(', ')}")
+        end
+
+        Dir.mktmpdir("sentry-snapshots") do |snapshot_dir|
+          snapshots.each { |snapshot| stage_snapshot(snapshot, snapshot_dir) }
+          yield(snapshot_dir)
+        end
+      end
+
+      def self.stage_snapshot(snapshot, snapshot_dir)
+        image_path = snapshot_value(snapshot, :path)
+        relative_path = snapshot_value(snapshot, :relative_path)
+        metadata = snapshot_value(snapshot, :metadata)
+        sidecar_path = snapshot_value(snapshot, :sidecar_path)
+
+        UI.user_error!("Snapshot image does not exist: #{image_path}") unless image_path && File.file?(image_path)
+        validate_relative_path!(relative_path)
+        if metadata.nil? == sidecar_path.nil?
+          UI.user_error!("Snapshot '#{relative_path}' must provide exactly one of metadata or sidecar_path")
+        end
+
+        destination = File.join(snapshot_dir, relative_path)
+        FileUtils.mkdir_p(File.dirname(destination))
+        FileUtils.cp(image_path, destination)
+
+        sidecar_destination = destination.sub(/\.png\z/i, ".json")
+        if metadata
+          stage_metadata(metadata, relative_path, sidecar_destination)
+        else
+          stage_sidecar(sidecar_path, sidecar_destination)
+        end
+      rescue JSON::ParserError => e
+        UI.user_error!("Invalid Sentry snapshot sidecar '#{sidecar_path}': #{e.message}")
+      end
+
+      def self.stage_metadata(metadata, relative_path, sidecar_destination)
+        UI.user_error!("Snapshot metadata must be a hash: #{relative_path}") unless metadata.kind_of?(Hash)
+        File.write(sidecar_destination, JSON.pretty_generate(metadata))
+      end
+
+      def self.stage_sidecar(sidecar_path, sidecar_destination)
+        UI.user_error!("Snapshot sidecar does not exist: #{sidecar_path}") unless File.file?(sidecar_path)
+        JSON.parse(File.read(sidecar_path))
+        FileUtils.cp(sidecar_path, sidecar_destination)
+      end
+
+      def self.validate_relative_path!(relative_path)
+        raw_path = relative_path.to_s
+        path = Pathname.new(raw_path)
+        invalid = raw_path.empty? || path.absolute? || path.cleanpath.to_s != raw_path ||
+                  path.each_filename.include?("..") || !File.extname(raw_path).casecmp(".png").zero?
+        UI.user_error!("Invalid Sentry snapshot relative path: #{relative_path}") if invalid
+      end
+
+      def self.snapshot_value(snapshot, key)
+        snapshot[key] || snapshot[key.to_s]
+      end
+
       def self.upload_snapshots(export_dir:, app_id:, sentry_cli:, min_count:, main_branch:, current_branch:)
         ensure_min_count!(export_dir, min_count)
         ensure_no_partial_run!(export_dir, app_id, sentry_cli, main_branch) if current_branch == main_branch

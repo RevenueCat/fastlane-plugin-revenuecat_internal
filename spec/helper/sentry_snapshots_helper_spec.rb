@@ -37,6 +37,88 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
 
   after { FileUtils.rm_rf(export_dir) }
 
+  describe '.with_staged_snapshots' do
+    let(:image_path) { File.join(export_dir, 'source.png') }
+
+    before { File.write(image_path, 'png') }
+
+    it 'writes metadata sidecars next to staged images' do
+      snapshots = [{
+        path: image_path,
+        relative_path: 'group/image.png',
+        metadata: { display_name: 'Image', tags: { platform: 'ios' } }
+      }]
+
+      helper.with_staged_snapshots(snapshots) do |snapshot_dir|
+        expect(File.read(File.join(snapshot_dir, 'group/image.png'))).to eq('png')
+        sidecar = JSON.parse(File.read(File.join(snapshot_dir, 'group/image.json')))
+        expect(sidecar).to eq('display_name' => 'Image', 'tags' => { 'platform' => 'ios' })
+      end
+    end
+
+    it 'copies and validates existing sidecars' do
+      sidecar_path = File.join(export_dir, 'source.json')
+      File.write(sidecar_path, '{"display_name":"Image"}')
+
+      helper.with_staged_snapshots([{
+        'path' => image_path,
+        'relative_path' => 'android/image.png',
+        'sidecar_path' => sidecar_path
+      }]) do |snapshot_dir|
+        expect(JSON.parse(File.read(File.join(snapshot_dir, 'android/image.json'))))
+          .to eq('display_name' => 'Image')
+      end
+    end
+
+    it 'rejects duplicate relative paths' do
+      snapshot = { path: image_path, relative_path: 'image.png', metadata: {} }
+      expect do
+        helper.with_staged_snapshots([snapshot, snapshot]) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /Duplicate Sentry snapshot paths/)
+    end
+
+    it 'rejects paths that can escape the staging directory' do
+      expect do
+        helper.with_staged_snapshots([{
+          path: image_path,
+          relative_path: '../image.png',
+          metadata: {}
+        }]) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /Invalid Sentry snapshot relative path/)
+    end
+
+    it 'rejects non-canonical path aliases' do
+      expect do
+        helper.with_staged_snapshots([{
+          path: image_path,
+          relative_path: 'group/./image.png',
+          metadata: {}
+        }]) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /Invalid Sentry snapshot relative path/)
+    end
+
+    it 'requires exactly one metadata source' do
+      expect do
+        helper.with_staged_snapshots([{
+          path: image_path,
+          relative_path: 'image.png'
+        }]) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /exactly one of metadata or sidecar_path/)
+    end
+
+    it 'rejects invalid sidecar JSON' do
+      sidecar_path = File.join(export_dir, 'invalid.json')
+      File.write(sidecar_path, 'not json')
+      expect do
+        helper.with_staged_snapshots([{
+          path: image_path,
+          relative_path: 'image.png',
+          sidecar_path: sidecar_path
+        }]) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /Invalid Sentry snapshot sidecar/)
+    end
+  end
+
   describe '.ensure_min_count!' do
     it 'fails when fewer images than the minimum were generated' do
       create_export_image('images/a.png')
