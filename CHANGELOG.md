@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.7.0...v0.8.0) (2026-12-14)
+
+
+### Added
+
+* credit contributors of imported public PRs in linked changelogs ([#198](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/198)) ([8947337](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/89473379df6651f55b2c68bee8f1697fd6112c40))
+
+
+### Fixed
+
+* **snapshots:** parse count override as boolean ([#203](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/203)) ([bef761b](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/bef761b7bef88830eb701b8ff630b23e70587616))
+
 ## [0.7.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.6.0...v0.7.0) (2026-12-14)
 
 
