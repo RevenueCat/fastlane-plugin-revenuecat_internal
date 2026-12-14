@@ -170,7 +170,7 @@ module Fastlane
 
         # The complete name list lets Sentry distinguish skipped from removed.
         all_names_file = File.join(work_dir, "snapshot-names.txt")
-        all_names = Dir.glob("#{export_dir}/**/*.png").map { |f| f.delete_prefix("#{export_dir}/") }.sort
+        all_names = png_paths(export_dir).map { |f| f.delete_prefix("#{export_dir}/") }.sort
         File.write(all_names_file, "#{all_names.join("\n")}\n")
 
         [upload_dir, all_names_file]
@@ -185,7 +185,7 @@ module Fastlane
         FileUtils.mkdir_p(upload_dir)
         changed.each do |name|
           relative = name.to_s
-          [relative, relative.sub(/\.png\z/, ".json")].each do |staged_relative|
+          [relative, relative.sub(/\.png\z/i, ".json")].each do |staged_relative|
             source = File.join(export_dir, staged_relative)
             next unless File.exist?(source)
 
@@ -218,7 +218,13 @@ module Fastlane
       end
 
       def self.png_count(dir)
-        Dir.glob("#{dir}/**/*.png").count
+        png_paths(dir).count
+      end
+
+      def self.png_paths(dir)
+        Dir.glob("#{dir}/**/*").select do |path|
+          File.file?(path) && File.extname(path).casecmp(".png").zero?
+        end
       end
     end
   end

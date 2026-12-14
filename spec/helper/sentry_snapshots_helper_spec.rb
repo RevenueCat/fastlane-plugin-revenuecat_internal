@@ -259,6 +259,18 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
       expect { helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main') }.not_to raise_error
     end
 
+    it 'counts PNG extensions case-insensitively' do
+      create_export_image('images/a.PNG')
+      allow(Fastlane::Actions).to receive(:sh) do |*args, **_kwargs|
+        base_dir = args[args.index('--output') + 1]
+        FileUtils.mkdir_p(base_dir)
+        File.write(File.join(base_dir, 'baseline.PNG'), 'png')
+        ''
+      end
+
+      expect { helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main') }.not_to raise_error
+    end
+
     it 'fails closed when the baseline download errors' do
       allow(Fastlane::Actions).to receive(:sh).and_raise(StandardError, 'network down')
       expect do
