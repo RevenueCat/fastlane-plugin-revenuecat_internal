@@ -126,8 +126,8 @@ module Fastlane
 
       # Only the main branch's upload replaces the shared baseline; a partial
       # upload from any other branch affects nothing but that PR's own diff.
-      def self.ensure_no_partial_run!(export_dir, app_id, sentry_cli, main_branch)
-        return if ENV["SNAPSHOT_COUNT_OVERRIDE"] == "1"
+      def self.ensure_no_partial_run!(export_dir, app_id, sentry_cli, main_branch, override: false)
+        return if override || ENV["SNAPSHOT_COUNT_OVERRIDE"] == "1"
 
         base_dir = File.join(Dir.mktmpdir("snapshots"), "baseline-count")
         begin

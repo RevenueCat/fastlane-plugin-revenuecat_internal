@@ -230,6 +230,11 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
       ENV.delete('SNAPSHOT_COUNT_OVERRIDE')
     end
 
+    it 'is skipped by an explicit override' do
+      expect(Fastlane::Actions).not_to receive(:sh)
+      helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main', override: true)
+    end
+
     it 'fails when generated count is well below the baseline' do
       create_export_image('images/a.png')
       allow(Fastlane::Actions).to receive(:sh) do |*args, **_kwargs|
@@ -241,6 +246,17 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
       expect do
         helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main')
       end.to raise_error(FastlaneCore::Interface::FastlaneError, /partial run/)
+    end
+
+    it 'allows an upload when no baseline exists yet' do
+      create_export_image('images/a.png')
+      allow(Fastlane::Actions).to receive(:sh) do |*args, **_kwargs|
+        base_dir = args[args.index('--output') + 1]
+        FileUtils.mkdir_p(base_dir)
+        ''
+      end
+
+      expect { helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main') }.not_to raise_error
     end
 
     it 'fails closed when the baseline download errors' do
