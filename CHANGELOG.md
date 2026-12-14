@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.6.0...v0.7.0) (2026-12-14)
+
+
+### Added
+
+* **snapshots:** share Sentry snapshot upload action ([#200](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/200)) ([87c5243](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/87c5243a0cf6530f43c493b9cd6b7b5231da81e7))
+
 ## [0.6.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.5.0...v0.6.0) (2026-12-10)
 
 
