@@ -35,6 +35,7 @@ A plugin including commonly used automation logic for RevenueCat SDKs.
 - `wait_for_artifacts_in_maven_central`: This action waits until the given artifact versions can be resolved from Maven Central. A release published to the Central Portal isn't immediately served by Maven Central, so Gradle fails to find it until it syncs; gate anything that consumes a fresh release on this action.
 - `ci_pull_request_context`: This action returns the current CircleCI pull-request number, head commit and branch and, for merge-queue builds, the target branch and actual base SHA encoded in the queue branch. CircleCI values take precedence over Git fallbacks. It returns an empty hash outside a pull request.
 - `sentry_ci_metadata`: This action combines the Sentry organization and project with normalized CircleCI pull-request context. Sentry infers ordinary Git metadata; merge-queue builds provide their encoded base branch and SHA explicitly.
+- `stage_and_upload_snapshots_to_sentry`: This action stages snapshot PNGs with either generated metadata or existing JSON sidecars, validates their relative paths, and uploads them through `fastlane-plugin-sentry` with normalized CI metadata.
 
 ### Linked SDK changelogs
 
