@@ -222,14 +222,6 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
   end
 
   describe '.ensure_no_partial_run!' do
-    it 'is skipped by SNAPSHOT_COUNT_OVERRIDE' do
-      ENV['SNAPSHOT_COUNT_OVERRIDE'] = '1'
-      expect(Fastlane::Actions).not_to receive(:sh)
-      helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main')
-    ensure
-      ENV.delete('SNAPSHOT_COUNT_OVERRIDE')
-    end
-
     it 'is skipped by an explicit override' do
       expect(Fastlane::Actions).not_to receive(:sh)
       helper.ensure_no_partial_run!(export_dir, app_id, cli, 'main', override: true)

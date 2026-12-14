@@ -63,5 +63,25 @@ describe Fastlane::Actions::StageAndUploadSnapshotsToSentryAction do
       expect(described_class.available_options.map(&:key))
         .to eq(%i[snapshots app_id org_slug project_slug main_branch snapshot_count_override])
     end
+
+    it 'converts a true environment override to a boolean' do
+      ENV['SNAPSHOT_COUNT_OVERRIDE'] = 'true'
+
+      configuration = FastlaneCore::Configuration.create(described_class.available_options, {})
+
+      expect(configuration[:snapshot_count_override]).to be(true)
+    ensure
+      ENV.delete('SNAPSHOT_COUNT_OVERRIDE')
+    end
+
+    it 'converts a false environment override to a boolean' do
+      ENV['SNAPSHOT_COUNT_OVERRIDE'] = 'false'
+
+      configuration = FastlaneCore::Configuration.create(described_class.available_options, {})
+
+      expect(configuration[:snapshot_count_override]).to be(false)
+    ensure
+      ENV.delete('SNAPSHOT_COUNT_OVERRIDE')
+    end
   end
 end
