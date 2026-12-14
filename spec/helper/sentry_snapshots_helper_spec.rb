@@ -77,6 +77,16 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
       end.to raise_error(FastlaneCore::Interface::FastlaneError, /Duplicate Sentry snapshot paths/)
     end
 
+    it 'rejects relative paths that differ only by case' do
+      snapshots = [
+        { path: image_path, relative_path: 'Paywall/image.png', metadata: {} },
+        { path: image_path, relative_path: 'paywall/image.PNG', metadata: {} }
+      ]
+      expect do
+        helper.with_staged_snapshots(snapshots) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /Duplicate Sentry snapshot paths/)
+    end
+
     it 'rejects paths that can escape the staging directory' do
       expect do
         helper.with_staged_snapshots([{
@@ -116,6 +126,18 @@ describe Fastlane::Helper::SentrySnapshotsHelper do
           sidecar_path: sidecar_path
         }]) { nil }
       end.to raise_error(FastlaneCore::Interface::FastlaneError, /Invalid Sentry snapshot sidecar/)
+    end
+
+    it 'rejects sidecar JSON that is not an object' do
+      sidecar_path = File.join(export_dir, 'invalid.json')
+      File.write(sidecar_path, '[]')
+      expect do
+        helper.with_staged_snapshots([{
+          path: image_path,
+          relative_path: 'image.png',
+          sidecar_path: sidecar_path
+        }]) { nil }
+      end.to raise_error(FastlaneCore::Interface::FastlaneError, /must contain a JSON object/)
     end
   end
 

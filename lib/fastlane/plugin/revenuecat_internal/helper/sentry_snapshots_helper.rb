@@ -23,7 +23,12 @@ module Fastlane
         UI.user_error!("No snapshots provided for Sentry upload") if snapshots.nil? || snapshots.empty?
 
         relative_paths = snapshots.map { |snapshot| snapshot_value(snapshot, :relative_path) }
-        duplicate_paths = relative_paths.tally.select { |_, count| count > 1 }.keys
+        duplicate_paths = relative_paths
+                          .group_by { |path| path.to_s.downcase }
+                          .values
+                          .select { |paths| paths.length > 1 }
+                          .flatten
+                          .uniq
         unless duplicate_paths.empty?
           UI.user_error!("Duplicate Sentry snapshot paths: #{duplicate_paths.join(', ')}")
         end
@@ -67,7 +72,10 @@ module Fastlane
 
       def self.stage_sidecar(sidecar_path, sidecar_destination)
         UI.user_error!("Snapshot sidecar does not exist: #{sidecar_path}") unless File.file?(sidecar_path)
-        JSON.parse(File.read(sidecar_path))
+        parsed_sidecar = JSON.parse(File.read(sidecar_path))
+        unless parsed_sidecar.kind_of?(Hash)
+          UI.user_error!("Snapshot sidecar must contain a JSON object: #{sidecar_path}")
+        end
         FileUtils.cp(sidecar_path, sidecar_destination)
       end
 
