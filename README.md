@@ -43,14 +43,6 @@ Pass the public repository's name as `public_repo_name` to `bump_version_update_
 
 Release prep looks for each source commit in the public default branch. A shared SHA takes precedence over Copybara's `GitOrigin-RevId`. Missing or ambiguous mappings and failed public history reads log warnings and leave the entries in place without public commit links. Hotfixes can link to the release snapshot by tag when an individual commit cannot be resolved.
 
-An internal PR link requires a merged PR with the exact source SHA. Entries without a PR omit the bare PR suffix. `create_github_release` uses the existing `CHANGELOG.latest.md` as the release body.
-
-### Linked SDK changelogs
-
-Pass the public repository's name as `public_repo_name` to `bump_version_update_changelog_create_pr` and `create_hotfix`. Keep passing the internal repository's name as `repo_name`. The actions add links after changelog filtering. Version calculation continues to use the existing PR lookup. If `omit_pr_references_in_changelog_files` is also enabled, Fastlane logs a migration warning and generates linked changelogs.
-
-Release prep looks for each source commit in the public default branch. A shared SHA takes precedence over Copybara's `GitOrigin-RevId`. Missing or ambiguous mappings and failed public history reads log warnings and leave the entries in place without public commit links. Hotfixes can link to the release snapshot by tag when an individual commit cannot be resolved.
-
 An internal PR link requires a merged PR with the exact source SHA. Entries without a PR omit the bare PR suffix. PRs opened by the `import-public-pr` job of `sdks-circleci-orb` credit the contributor, the public PR, and the approver instead of the import bot. `create_github_release` uses the existing `CHANGELOG.latest.md` as the release body.
 
 ## Example
