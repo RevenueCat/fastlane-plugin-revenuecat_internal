@@ -127,14 +127,14 @@ module Fastlane
       # Only the main branch's upload replaces the shared baseline; a partial
       # upload from any other branch affects nothing but that PR's own diff.
       def self.ensure_no_partial_run!(export_dir, app_id, sentry_cli, main_branch, override: false)
-        return if override || ENV["SNAPSHOT_COUNT_OVERRIDE"] == "1"
+        return if override
 
         base_dir = File.join(Dir.mktmpdir("snapshots"), "baseline-count")
         begin
           download_baseline(base_dir, app_id, sentry_cli, main_branch)
         rescue StandardError => e
           UI.user_error!("Could not download the baseline for the partial-run check (#{e.message}). " \
-                         "Refusing to upload unverified; set SNAPSHOT_COUNT_OVERRIDE=1 to bypass (e.g. the first-ever upload).")
+                         "Refusing to upload unverified; set SNAPSHOT_COUNT_OVERRIDE=true to bypass (e.g. the first-ever upload).")
         end
         baseline = png_count(base_dir)
         return if baseline.zero?
@@ -143,7 +143,7 @@ module Fastlane
         return if generated >= (baseline * 0.9).floor
 
         UI.user_error!("Generated #{generated} snapshots; the #{main_branch} baseline has #{baseline}. " \
-                       "Refusing to upload what looks like a partial run. Set SNAPSHOT_COUNT_OVERRIDE=1 for intentional removals.")
+                       "Refusing to upload what looks like a partial run. Set SNAPSHOT_COUNT_OVERRIDE=true for intentional removals.")
       end
 
       # Stages only changed/added images (with their .json sidecars, which

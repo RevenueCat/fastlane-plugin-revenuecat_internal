@@ -72,7 +72,7 @@ module Fastlane
                                        description: "Allow a main-branch upload that is much smaller than its baseline",
                                        optional: true,
                                        default_value: false,
-                                       type: TrueClass)
+                                       type: Fastlane::Boolean)
         ]
       end
 
