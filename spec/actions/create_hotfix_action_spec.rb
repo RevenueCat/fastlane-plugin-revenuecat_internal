@@ -28,6 +28,13 @@ describe Fastlane::Actions::CreateHotfixAction do
   let(:published_dependency_releases) { ['purchases-ios/4.5.1'] }
   let(:changed_files) { " M build.gradle\n" }
   let(:tag_prefix) { '' }
+  let(:sdk_folder_commit_outputs) do
+    {
+      ['git', 'log', '-1', '--format=%an%n%ae%n%aI%n%B', fix_sha] => "Jane Doe\njane@example.com\n2026-10-30T09:00:00Z\nFix the bug (#123)\n\nDetails.\n",
+      ['git', 'write-tree'] => "tr33\n",
+      ['git', 'commit-tree', 'tr33', '-p', "#{fix_sha}^1", '-m', "Fix the bug (#123)\n\nDetails.", '-m', cherry_pick_trailer] => "f0ld3r\n"
+    }
+  end
 
   let(:pull_request) do
     {
@@ -49,11 +56,12 @@ describe Fastlane::Actions::CreateHotfixAction do
     allow(Fastlane::Actions::EnsureGitStatusCleanAction).to receive(:run)
     allow(Fastlane::Actions).to receive(:sh) do |*command, **options|
       sh_calls << command
+      command = command.drop(1) if command.first.kind_of?(Hash)
       if failing_commands.include?(command) || (command.first(4) == ['git', 'merge-base', '--is-ancestor', fix_sha] && !fix_already_in_tag)
         options[:error_callback].call('failed')
         ''
       else
-        sh_output(command)
+        sdk_folder_commit_outputs.fetch(command) { sh_output(command) }
       end
     end
     allow(Fastlane::Helper::GitHubHelper).to receive(:github_api_call_with_retry) do |**params|
@@ -318,15 +326,42 @@ describe Fastlane::Actions::CreateHotfixAction do
       it { expect_user_error('10.2.1 is already released. Hotfix 10.2.1 instead of 10.2.0.') }
     end
 
-    context 'when the fix also changes files outside the SDK folder' do
-      let(:fix_files) { ['cordova/www/purchases.js', 'renovate.json', '.github/CODEOWNERS'] }
+    it 'cherry-picks the whole fix when it only changes the SDK folder' do
+      run_action
 
-      it 'fails before changing anything' do
-        expect_user_error('PR #123 changes files outside cordova/: renovate.json, .github/CODEOWNERS. A hotfix can only carry changes to the SDK\'s own folder.')
+      expect(sh_calls).to include(['git', 'cherry-pick', '-x', fix_sha])
+      expect(sh_calls).not_to include(include('commit-tree'))
+    end
 
-        expect(api_calls.map { |params| params[:http_method] }).not_to include('POST')
-        expect(sh_calls).not_to include(include('checkout'))
-        expect(Fastlane::Helper::RevenuecatInternalHelper).not_to have_received(:create_pr)
+    context 'when the fix also changes other SDKs and files outside every SDK' do
+      let(:fix_files) { ['cordova/www/purchases.js', 'android/purchases/build.gradle', 'renovate.json'] }
+      let(:index) { a_hash_including('GIT_INDEX_FILE') }
+      let(:left_out) { 'android/purchases/build.gradle, renovate.json' }
+
+      before { allow(FastlaneCore::UI).to receive(:important) }
+
+      it 'cherry-picks only the SDK folder\'s part of the fix' do
+        expect(run_action).to eq(release_pr_url)
+
+        expect(sh_calls).to include([index, 'git', 'read-tree', "#{fix_sha}^1"],
+                                    [index, 'git', 'rm', '-r', '-f', '--cached', '--quiet', '--ignore-unmatch', '--', ':(top)cordova/'],
+                                    [index, 'git', 'read-tree', '--prefix=cordova/', "#{fix_sha}:cordova/"],
+                                    [index, 'git', 'write-tree'])
+        author = { 'GIT_AUTHOR_NAME' => 'Jane Doe', 'GIT_AUTHOR_EMAIL' => 'jane@example.com', 'GIT_AUTHOR_DATE' => '2026-10-30T09:00:00Z' }
+        expect(sh_calls).to include([author, 'git', 'commit-tree', 'tr33', '-p', "#{fix_sha}^1", '-m', "Fix the bug (#123)\n\nDetails.", '-m', cherry_pick_trailer])
+        expect(sh_calls).to include(['git', 'cherry-pick', 'f0ld3r'])
+        expect(sh_calls).not_to include(['git', 'cherry-pick', '-x', fix_sha])
+        expect(FastlaneCore::UI).to have_received(:important).with("PR #123 also changes files outside cordova/, which the hotfix leaves out: #{left_out}.")
+        expect(Fastlane::Helper::RevenuecatInternalHelper).to have_received(:create_pr)
+          .with('Release cordova/10.2.1', "Hotfix of #123 on cordova/10.2.0, without its files outside cordova/: #{left_out}.\n\n#{expected_changelog}", repo_name,
+                'hotfix/cordova/10.2.0', 'release/cordova/10.2.1', github_pr_token, labels: ['pr:next_release'])
+      end
+
+      it 'names the left-out files on a dry run' do
+        run_action(dry_run: true)
+
+        expect(FastlaneCore::UI).to have_received(:important).with("PR #123 also changes files outside cordova/, which the hotfix leaves out: #{left_out}.")
+        expect(sh_calls).not_to include(include('commit-tree'))
       end
 
       context 'when the tag already contains the fix' do
@@ -336,9 +371,36 @@ describe Fastlane::Actions::CreateHotfixAction do
       end
 
       context 'with more than three of them' do
-        let(:fix_files) { %w[a b c d e].map { |name| "docs/#{name}.md" } }
+        let(:fix_files) { ['cordova/www/purchases.js'] + %w[a b c d e].map { |name| "docs/#{name}.md" } }
 
-        it { expect_user_error('PR #123 changes files outside cordova/: docs/a.md, docs/b.md, docs/c.md and 2 more. A hotfix can only carry changes to the SDK\'s own folder.') }
+        it 'lists the first three' do
+          run_action(dry_run: true)
+
+          expect(FastlaneCore::UI).to have_received(:important).with('PR #123 also changes files outside cordova/, which the hotfix leaves out: docs/a.md, docs/b.md, docs/c.md and 2 more.')
+        end
+      end
+
+      context 'when the cherry-pick conflicts' do
+        let(:failing_commands) { [['git', 'cherry-pick', 'f0ld3r']] }
+        let(:unmerged_files) { "cordova/www/purchases.js\n" }
+
+        it 'aborts and comments a local command that runs from the SDK folder' do
+          expect_user_error("Cherry-picking #{fix_sha} onto release/cordova/10.2.1 conflicts. See the git output above.")
+
+          expect(sh_calls).to include(['git', 'cherry-pick', '--abort'])
+          expect(comments.first).to include('`cd cordova/ && bundle exec fastlane hotfix pr:123 version:10.2.0`')
+        end
+      end
+    end
+
+    context 'when the fix changes nothing in the SDK folder' do
+      let(:fix_files) { ['android/purchases/build.gradle', 'renovate.json'] }
+
+      it 'fails before changing anything' do
+        expect_user_error('PR #123 changes nothing in cordova/, so there is nothing to hotfix.')
+
+        expect(api_calls.map { |params| params[:http_method] }).not_to include('POST')
+        expect(sh_calls).not_to include(include('checkout'))
       end
     end
 

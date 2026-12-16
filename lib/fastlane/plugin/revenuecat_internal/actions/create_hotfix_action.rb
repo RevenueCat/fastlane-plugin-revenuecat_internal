@@ -1,5 +1,6 @@
 require 'fastlane/action'
 require 'fastlane_core/configuration/config_item'
+require 'tmpdir'
 require 'uri'
 require_relative '../helper/github_helper'
 require_relative '../helper/release_tags_helper'
@@ -8,7 +9,7 @@ require_relative '../helper/versioning_helper'
 
 module Fastlane
   module Actions
-    class CreateHotfixAction < Action
+    class CreateHotfixAction < Action # rubocop:disable Metrics/ClassLength
       REQUESTED_VERSION_PATTERN = /\A\d+(\.\d+\.\d+)?\z/
       STABLE_VERSION_PATTERN = /\A\d+\.\d+\.\d+(\+[0-9A-Za-z.-]+)?\z/
 
@@ -62,9 +63,10 @@ module Fastlane
         if versions.any? { |existing_version| core_version(existing_version) == next_core_version }
           UI.user_error!("#{next_core_version} is already released. Hotfix #{next_core_version} instead of #{version}.")
         end
+        left_out_files = []
         if pr_number
           UI.user_error!("#{tag} already contains #{fix_sha}, so there is nothing to hotfix.") if git_succeeds?('merge-base', '--is-ancestor', fix_sha, tag)
-          ensure_fix_is_inside_sdk_folder(pr_number, fix_sha)
+          left_out_files = files_outside_sdk_folder(pr_number, fix_sha)
 
           author_name = Actions.sh('git', 'log', '-1', '--format=%an', fix_sha, log: false).strip
           changelog = Helper::VersioningHelper.changelog_for_pull_request(pull_request, author_name, **changelog_options)
@@ -92,7 +94,10 @@ module Fastlane
         progress = release_branch_progress(tag, change_marker, next_version, release_branch)
 
         if pr_number
-          cherry_pick(fix_sha, release_branch, repo_name, pr_number, tag, github_pr_token) unless progress[:change]
+          unless progress[:change]
+            pick = left_out_files.empty? ? ['-x', fix_sha] : [sdk_folder_commit(fix_sha, change_marker)]
+            cherry_pick(fix_sha, pick, release_branch, repo_name, pr_number, tag, github_pr_token)
+          end
         else
           changelog_entry = if progress[:change]
                               progress[:change].join("\n").delete_suffix(change_marker).strip
@@ -120,8 +125,9 @@ module Fastlane
 
         release_pr_url = open_pr_url(repo_name, release_branch, base_branch, github_pr_token)
         if release_pr_url.nil?
-          body = pr_number ? "Hotfix of ##{pr_number} on #{tag}.\n\n#{changelog}" : "Hotfix on #{tag}.\n\n#{changelog}"
-          release_pr_url = Helper::RevenuecatInternalHelper.create_pr("Release #{release_tag}", body, repo_name, base_branch, release_branch, github_pr_token, labels: ['pr:next_release'])
+          summary = pr_number ? "Hotfix of ##{pr_number} on #{tag}" : "Hotfix on #{tag}"
+          summary += ", without its files outside #{Helper::ReleaseTagsHelper.tag_prefix}: #{list_files(left_out_files)}" if left_out_files.any?
+          release_pr_url = Helper::RevenuecatInternalHelper.create_pr("Release #{release_tag}", "#{summary}.\n\n#{changelog}", repo_name, base_branch, release_branch, github_pr_token, labels: ['pr:next_release'])
           if pr_number
             github_api('POST', repo_name, "/issues/#{pr_number}/comments", github_pr_token,
                        body: { body: "Hotfix release PR for #{tag}: #{release_pr_url}\n\n#{next_steps(release_pr_url, next_version, release_tag, base_branch)}" })
@@ -223,8 +229,8 @@ module Fastlane
         changelog_entry
       end
 
-      private_class_method def self.cherry_pick(fix_sha, release_branch, repo_name, pr_number, tag, github_pr_token)
-        return if git_succeeds?('cherry-pick', '-x', fix_sha)
+      private_class_method def self.cherry_pick(fix_sha, pick, release_branch, repo_name, pr_number, tag, github_pr_token)
+        return if git_succeeds?('cherry-pick', *pick)
 
         conflicted = !Actions.sh('git', 'diff', '--name-only', '--diff-filter=U', log: false).strip.empty?
         sdk_folder = Helper::ReleaseTagsHelper.tag_prefix
@@ -250,18 +256,37 @@ module Fastlane
         UI.user_error!("Cherry-picking #{fix_sha} onto #{release_branch} #{failure}. See the git output above.")
       end
 
-      private_class_method def self.ensure_fix_is_inside_sdk_folder(pr_number, fix_sha)
+      private_class_method def self.files_outside_sdk_folder(pr_number, fix_sha)
         sdk_folder = Helper::ReleaseTagsHelper.tag_prefix
-        return if sdk_folder.empty?
+        return [] if sdk_folder.empty?
 
         # git quotes paths with non-ASCII characters unless core.quotepath is off
         changed_files = Actions.sh('git', '-c', 'core.quotepath=false', 'diff', '--no-renames', '--no-relative', '--name-only', "#{fix_sha}^1", fix_sha, log: false).split("\n")
         outside_files = changed_files.reject { |file| file.start_with?(sdk_folder) }
-        return if outside_files.empty?
+        UI.user_error!("PR ##{pr_number} changes nothing in #{sdk_folder}, so there is nothing to hotfix.") if outside_files.size == changed_files.size
+        UI.important("PR ##{pr_number} also changes files outside #{sdk_folder}, which the hotfix leaves out: #{list_files(outside_files)}.") unless outside_files.empty?
+        outside_files
+      end
 
-        listed_files = outside_files.first(3).join(', ')
-        listed_files += " and #{outside_files.size - 3} more" if outside_files.size > 3
-        UI.user_error!("PR ##{pr_number} changes files outside #{sdk_folder}: #{listed_files}. A hotfix can only carry changes to the SDK's own folder.")
+      private_class_method def self.list_files(files)
+        listed_files = files.first(3).join(', ')
+        listed_files += " and #{files.size - 3} more" if files.size > 3
+        listed_files
+      end
+
+      private_class_method def self.sdk_folder_commit(fix_sha, change_marker)
+        sdk_folder = Helper::ReleaseTagsHelper.tag_prefix
+        Dir.mktmpdir do |dir|
+          index = { 'GIT_INDEX_FILE' => File.join(dir, 'index') }
+          Actions.sh(index, 'git', 'read-tree', "#{fix_sha}^1", log: false)
+          Actions.sh(index, 'git', 'rm', '-r', '-f', '--cached', '--quiet', '--ignore-unmatch', '--', ":(top)#{sdk_folder}", log: false)
+          Actions.sh(index, 'git', 'read-tree', "--prefix=#{sdk_folder}", "#{fix_sha}:#{sdk_folder}", log: false)
+          tree = Actions.sh(index, 'git', 'write-tree', log: false).strip
+
+          name, email, date, message = Actions.sh('git', 'log', '-1', '--format=%an%n%ae%n%aI%n%B', fix_sha, log: false).split("\n", 4)
+          author = { 'GIT_AUTHOR_NAME' => name, 'GIT_AUTHOR_EMAIL' => email, 'GIT_AUTHOR_DATE' => date }
+          Actions.sh(author, 'git', 'commit-tree', tree, '-p', "#{fix_sha}^1", '-m', message.strip, '-m', change_marker, log: false).strip
+        end
       end
 
       private_class_method def self.git_succeeds?(*command)
