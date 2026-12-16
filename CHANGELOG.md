@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.9.0...v0.9.1) (2026-12-16)
+
+
+### Fixed
+
+* **hotfix:** hotfix one SDK folder of a fix that changes several ([#204](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/204)) ([746b4d2](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/746b4d2b99e2ad805cdb7d5a58eb33493c4b1826))
+
 ## [0.9.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.8.0...v0.9.0) (2026-12-16)
 
 
