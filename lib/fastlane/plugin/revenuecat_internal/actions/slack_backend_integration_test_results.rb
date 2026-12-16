@@ -32,7 +32,7 @@ module Fastlane
 
         repo_name = ENV.fetch("CIRCLE_PROJECT_REPONAME", nil)
         major_version = resolve_version(params).split('.')[0]
-        platform = resolve_platform(params, repo_name)
+        platform = params[:platform]
 
         git_branch = current_branch
 
@@ -49,7 +49,7 @@ module Fastlane
         end
 
         detail_fields = [
-          { title: "SDK", value: repo_name },
+          { title: "SDK", value: sdk_name(repo_name) },
           { title: "SDK version", value: major_version },
           { title: "Git branch", value: git_branch },
           { title: "Environment", value: environment },
@@ -186,12 +186,12 @@ module Fastlane
         version || UI.user_error!("Missing version parameter")
       end
 
-      def self.resolve_platform(params, repo_name)
-        params[:platform] || case repo_name
-                             when "purchases-android" then "Android"
-                             when "purchases-ios" then "iOS"
-                             else UI.user_error!("Missing platform parameter")
-                             end
+      # Every SDK of the monorepo reports the same repository, so the folder is what tells them apart.
+      def self.sdk_name(repo_name)
+        folder = Actions.sh("git rev-parse --show-prefix").strip.chomp("/")
+        folder.empty? ? repo_name : "#{repo_name}/#{folder}"
+      rescue StandardError
+        repo_name
       end
 
       def self.build_payload(message, success, fields, build_url)
@@ -275,8 +275,8 @@ module Fastlane
                                        optional: true,
                                        type: String),
           FastlaneCore::ConfigItem.new(key: :platform,
-                                       description: "Platform being tested (Android or iOS). If not provided, will be inferred from CIRCLE_PROJECT_REPONAME",
-                                       optional: true,
+                                       description: "Platform being tested (Android or iOS)",
+                                       optional: false,
                                        type: String),
           FastlaneCore::ConfigItem.new(key: :notify_success_only_on_recovery,
                                        description: "Whether a success should only be announced when it follows a failure of the same job on the same branch",

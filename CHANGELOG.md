@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.8.0...v0.9.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* require platform in slack_backend_integration_test_results ([#205](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/205))
+
+### Added
+
+* require platform in slack_backend_integration_test_results ([#205](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/205)) ([75a40ee](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/75a40ee3207196b47a016f174a11b5fdcb74ab47))
+
 ## [0.8.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.7.0...v0.8.0) (2026-12-14)
 
 

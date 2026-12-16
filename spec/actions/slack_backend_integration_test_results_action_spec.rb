@@ -33,6 +33,9 @@ describe Fastlane::Actions::SlackBackendIntegrationTestResultsAction do
       allow(Fastlane::Actions).to receive(:sh)
         .with("git rev-parse --abbrev-ref HEAD")
         .and_return(git_branch)
+      allow(Fastlane::Actions).to receive(:sh)
+        .with("git rev-parse --show-prefix")
+        .and_return("\n")
       allow(action_instance).to receive(:post_to_slack)
     end
 
@@ -227,79 +230,38 @@ describe Fastlane::Actions::SlackBackendIntegrationTestResultsAction do
       end
     end
 
-    describe 'platform detection' do
-      it 'infers iOS from purchases-ios repo name' do
-        ENV['CIRCLE_PROJECT_REPONAME'] = 'purchases-ios'
-
-        expect(action_instance).to receive(:post_to_slack).once do |_url, payload|
-          expect(headline_text(payload)).to eq('iOS backend integration tests finished successfully.')
-        end
-
-        action_instance.run(
-          environment: environment,
-          success: true,
-          version: version
-        )
+    describe 'SDK field' do
+      def run_action
+        action_instance.run(environment: environment, success: true, version: version, platform: platform)
       end
 
-      it 'infers Android from purchases-android repo name' do
-        ENV['CIRCLE_PROJECT_REPONAME'] = 'purchases-android'
-
+      it 'is the repository name at the root of the repository' do
         expect(action_instance).to receive(:post_to_slack).once do |_url, payload|
-          expect(headline_text(payload)).to eq('Android backend integration tests finished successfully.')
+          expect(field_values(payload)).to include("*SDK*\npurchases-ios")
         end
 
-        action_instance.run(
-          environment: environment,
-          success: true,
-          version: version
-        )
+        run_action
       end
 
-      it 'uses explicit platform parameter over inferred value' do
-        ENV['CIRCLE_PROJECT_REPONAME'] = 'purchases-android'
+      it 'adds the folder of the SDK when it is not the root of the repository' do
+        ENV['CIRCLE_PROJECT_REPONAME'] = 'purchases'
+        allow(Fastlane::Actions).to receive(:sh).with("git rev-parse --show-prefix").and_return("ios/\n")
 
         expect(action_instance).to receive(:post_to_slack).once do |_url, payload|
-          expect(headline_text(payload)).to eq('iOS backend integration tests finished successfully.')
+          expect(field_values(payload)).to include("*SDK*\npurchases/ios")
         end
 
-        action_instance.run(
-          environment: environment,
-          success: true,
-          version: version,
-          platform: 'iOS'
-        )
+        run_action
       end
 
-      it 'succeeds when platform is explicitly provided despite unknown repo name' do
-        ENV['CIRCLE_PROJECT_REPONAME'] = 'unknown-repo'
+      it 'falls back to the repository name when the folder cannot be read' do
+        allow(Fastlane::Actions).to receive(:sh).with("git rev-parse --show-prefix").and_raise(StandardError)
 
         expect(action_instance).to receive(:post_to_slack).once do |_url, payload|
-          expect(headline_text(payload)).to eq('Android backend integration tests finished successfully.')
+          expect(field_values(payload)).to include("*SDK*\npurchases-ios")
         end
 
-        action_instance.run(
-          environment: environment,
-          success: true,
-          version: version,
-          platform: 'Android'
-        )
-      end
-
-      it 'fails when platform cannot be inferred' do
-        ENV['CIRCLE_PROJECT_REPONAME'] = 'unknown-repo'
-
-        expect(FastlaneCore::UI).to receive(:user_error!)
-          .with('Missing platform parameter')
-          .and_call_original
-
-        expect do
-          action_instance.run(
-            environment: environment,
-            success: true,
-            version: version
-          )
-        end.to raise_error(FastlaneCore::Interface::FastlaneError)
+        run_action
       end
     end
 
@@ -803,6 +765,13 @@ describe Fastlane::Actions::SlackBackendIntegrationTestResultsAction do
   describe '#available_options' do
     it 'has correct number of options' do
       expect(Fastlane::Actions::SlackBackendIntegrationTestResultsAction.available_options.size).to eq(6)
+    end
+
+    it 'requires the platform, since the repository name does not tell the SDKs of the monorepo apart' do
+      option = Fastlane::Actions::SlackBackendIntegrationTestResultsAction.available_options
+                                                                          .find { |item| item.key == :platform }
+
+      expect(option.optional).to eq(false)
     end
 
     # Existing callers must keep every success notification until they opt in.
