@@ -522,7 +522,7 @@ module Fastlane
         # `git cherry-pick -x` appends this line, which is how hotfix releases carry their fix.
         picked_sha = commit["commit"]["message"][/^\(cherry picked from commit (\h{40})\)$/, 1]
         if items.empty? && picked_sha
-          items = Helper::GitHubHelper.get_pr_resp_items_for_sha(picked_sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: nil)
+          items = Helper::GitHubHelper.get_pr_resp_items_for_sha(picked_sha, github_token, rate_limit_sleep, repo_name, base_branch)
         end
         [items, nil]
       end

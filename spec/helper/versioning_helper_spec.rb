@@ -1368,7 +1368,7 @@ describe Fastlane::Helper::VersioningHelper do
       cherry_pick = { 'sha' => 'a' * 40, 'commit' => { 'message' => "Change (#1)\n\n(cherry picked from commit #{picked_sha})" } }
       stub_commits(cherry_pick => [])
       allow(Fastlane::Helper::GitHubHelper).to receive(:get_pr_resp_items_for_sha)
-        .with(picked_sha, github_token, 0, repo_name, 'main', fallback_commit_message: nil)
+        .with(picked_sha, github_token, 0, repo_name, 'main')
         .and_return([pull_request(10, 'pr:fix')])
 
       expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10])
