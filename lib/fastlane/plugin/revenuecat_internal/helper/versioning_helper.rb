@@ -80,23 +80,15 @@ module Fastlane
         filter_labels = nil if filter_labels&.empty?
         exclude_labels = nil if exclude_labels&.empty?
         cross_repo_pr_reference = cross_repo_pr_reference.to_s.strip
-        base_branch = Actions.git_branch
-        Actions.sh("git fetch --tags -f")
-        old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
-        UI.important("Auto-generating changelog since #{old_version}")
-
-        commits = commits_since_version(github_token, old_version, repo_name)
-
         changelog_sections = empty_changelog_sections
 
         last_phc_dep_entry = nil
 
-        commits.map do |commit|
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, Actions.git_branch, fallback_pr_lookup).map do |commit, items, mirrored_pr_reference|
           name = commit["commit"]["author"]["name"]
 
           sha = commit["sha"]
           message = commit["commit"]["message"].lines.first.to_s.strip
-          items, mirrored_pr_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
           case items.size
           when 1
             item = items.first
@@ -142,6 +134,28 @@ module Fastlane
         { with_pr_references: with_pr_references, without_pr_references: without_pr_references }
       end
       # rubocop:enable Metrics/PerceivedComplexity
+
+      def self.released_pull_request_numbers(repo_name, github_token, rate_limit_sleep, version)
+        tag = Helper::ReleaseTagsHelper.tag_for_version(version)
+        head_sha, tag_sha = Actions.sh('git', 'rev-parse', 'HEAD', "#{tag}^{commit}", log: false).split
+        UI.user_error!("Check out #{tag} first: the release's PRs are read from the commits up to HEAD.") unless head_sha == tag_sha
+
+        include_prereleases = version.include?(DELIMITER_PRERELEASE)
+        repository = Helper::GitHubHelper.github_api_call_with_retry(server_url: 'https://api.github.com',
+                                                                     path: "/repos/RevenueCat/#{repo_name}",
+                                                                     http_method: 'GET',
+                                                                     body: {},
+                                                                     api_token: github_token)
+        default_branch = JSON.parse(repository[:body])["default_branch"]
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, version, include_prereleases, default_branch, false).filter_map do |commit, items, mirrored_pr_reference|
+          # `git cherry-pick -x` appends this line after any earlier one, which is how hotfix releases carry their fix.
+          picked_sha = commit["commit"]["message"].scan(/^\(cherry picked from commit (\h{40})\)$/).flatten.last
+          items = Helper::GitHubHelper.get_pr_resp_items_for_sha(picked_sha, github_token, rate_limit_sleep, repo_name, default_branch) if items.empty? && picked_sha
+          next if mirrored_pr_reference || items.size != 1 || get_type_of_change_from_pr_info(items.first).include?("pr:next_release")
+
+          items.first["number"]
+        end.uniq
+      end
 
       def self.changelog_for_pull_request(pull_request, author_name, include_pr_references: true, links: nil)
         changelog_sections = empty_changelog_sections
@@ -281,6 +295,16 @@ module Fastlane
         end
 
         true
+      end
+
+      private_class_method def self.commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, base_branch, fallback_pr_lookup)
+        Actions.sh("git fetch --tags -f")
+        old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
+        UI.important("Reading the commits since #{old_version}")
+
+        commits_since_version(github_token, old_version, repo_name).map do |commit|
+          [commit, *get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)]
+        end
       end
 
       private_class_method def self.commits_since_version(github_token, old_version, repo_name)
