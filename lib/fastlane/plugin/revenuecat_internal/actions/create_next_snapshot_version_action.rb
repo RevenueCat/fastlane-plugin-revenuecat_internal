@@ -19,7 +19,8 @@ module Fastlane
         end
 
         next_version_snapshot = Helper::RevenuecatInternalHelper.calculate_next_snapshot_version(previous_version_number)
-        new_branch_name = "bump/#{Helper::ReleaseTagsHelper.tag_for_version(next_version_snapshot)}"
+        next_version_tag = Helper::ReleaseTagsHelper.tag_for_version(next_version_snapshot)
+        new_branch_name = "bump/#{next_version_tag}"
         label = 'pr:next_release'
 
         Helper::RevenuecatInternalHelper.validate_local_config_status_for_bump(new_branch_name, github_pr_token)
@@ -34,7 +35,7 @@ module Fastlane
 
         Helper::RevenuecatInternalHelper.commit_changes_and_push_current_branch('Preparing for next version')
 
-        Helper::RevenuecatInternalHelper.create_pr("Prepare next version: #{next_version_snapshot}", nil, repo_name, "main", new_branch_name, github_pr_token, labels: [label], enable_auto_merge: true)
+        Helper::RevenuecatInternalHelper.create_pr("Prepare next version: #{next_version_tag}", nil, repo_name, "main", new_branch_name, github_pr_token, labels: [label], enable_auto_merge: true)
       end
 
       def self.description
