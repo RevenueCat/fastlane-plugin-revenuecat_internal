@@ -136,6 +136,10 @@ module Fastlane
       # rubocop:enable Metrics/PerceivedComplexity
 
       def self.released_pull_request_numbers(repo_name, github_token, rate_limit_sleep, version)
+        tag = Helper::ReleaseTagsHelper.tag_for_version(version)
+        head_sha, tag_sha = Actions.sh('git', 'rev-parse', 'HEAD', "#{tag}^{commit}", log: false).split
+        UI.user_error!("Check out #{tag} first: the release's PRs are read from the commits up to HEAD.") unless head_sha == tag_sha
+
         include_prereleases = version.include?(DELIMITER_PRERELEASE)
         repository = Helper::GitHubHelper.github_api_call_with_retry(server_url: 'https://api.github.com',
                                                                      path: "/repos/RevenueCat/#{repo_name}",

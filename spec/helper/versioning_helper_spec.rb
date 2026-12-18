@@ -1319,9 +1319,18 @@ describe Fastlane::Helper::VersioningHelper do
       setup_tag_stubs(tags: [])
       allow(described_class).to receive(:latest_version_number_smaller_than).with('1.2.0', include_prereleases: false).and_return('1.1.0')
       allow(Fastlane::Actions).to receive(:git_branch).and_return('HEAD')
+      allow(Fastlane::Actions).to receive(:sh).with('git', 'rev-parse', 'HEAD', /\^\{commit\}\z/, log: false).and_return("#{'a' * 40}\n#{'a' * 40}\n")
       allow(Fastlane::Actions::GithubApiAction).to receive(:run)
         .with(hash_including(path: "/repos/RevenueCat/#{repo_name}"))
         .and_return({ body: { 'default_branch' => 'main' }.to_json })
+    end
+
+    it 'fails before reading any commit when HEAD is not the release tag' do
+      allow(Fastlane::Actions).to receive(:sh).with('git', 'rev-parse', 'HEAD', '1.2.0^{commit}', log: false).and_return("#{'b' * 40}\n#{'a' * 40}\n")
+      expect(Fastlane::Helper::GitHubHelper).not_to receive(:get_commits_since_old_version)
+
+      expect { described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0') }
+        .to raise_error(FastlaneCore::Interface::FastlaneError, /Check out 1\.2\.0/)
     end
 
     it 'returns the PRs of the commits since the previous version, hidden changelog types included' do

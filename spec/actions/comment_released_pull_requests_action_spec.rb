@@ -24,16 +24,8 @@ describe Fastlane::Actions::CommentReleasedPullRequestsAction do
 
     before do
       allow(Fastlane::Helper::ReleaseTagsHelper).to receive(:tag_for_version).with('5.113.0').and_return('ios/5.113.0')
-      allow(Fastlane::Actions).to receive(:sh).with('git', 'rev-parse', 'HEAD', 'ios/5.113.0^{commit}', log: false).and_return("#{'a' * 40}\n#{'a' * 40}\n")
       allow(Fastlane::Helper::VersioningHelper).to receive(:released_pull_request_numbers)
         .with('purchases', github_token, 0, '5.113.0').and_return([268, 363])
-    end
-
-    it 'fails without commenting when HEAD is not the release tag' do
-      allow(Fastlane::Actions).to receive(:sh).with('git', 'rev-parse', 'HEAD', 'ios/5.113.0^{commit}', log: false).and_return("#{'b' * 40}\n#{'a' * 40}\n")
-      expect(Fastlane::Helper::VersioningHelper).not_to receive(:released_pull_request_numbers)
-
-      expect { run_action }.to raise_error(FastlaneCore::Interface::FastlaneError, %r{Check out ios/5.113.0})
     end
 
     it 'comments the release on each PR it includes' do

@@ -15,8 +15,6 @@ module Fastlane
         tag = Helper::ReleaseTagsHelper.tag_for_version(version)
         marker = "<!-- released-in: #{tag} -->"
         body = "Released in [#{tag}](https://github.com/RevenueCat/#{params[:public_repo_name]}/releases/tag/#{version})\n#{marker}"
-        head_sha, tag_sha = Actions.sh('git', 'rev-parse', 'HEAD', "#{tag}^{commit}", log: false).split
-        UI.user_error!("Check out #{tag} first: the release's PRs are read from the commits up to HEAD.") unless head_sha == tag_sha
 
         Helper::VersioningHelper.released_pull_request_numbers(repo_name, github_token, params[:github_rate_limit], version).each do |pr_number|
           comments_path = "/repos/RevenueCat/#{repo_name}/issues/#{pr_number}/comments"
