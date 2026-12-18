@@ -513,7 +513,13 @@ module Fastlane
         end
 
         fallback_commit_message = fallback_pr_lookup ? commit["commit"]["message"] : nil
-        [Helper::GitHubHelper.get_pr_resp_items_for_sha(commit["sha"], github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message), nil]
+        items = Helper::GitHubHelper.get_pr_resp_items_for_sha(commit["sha"], github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: fallback_commit_message)
+        # `git cherry-pick -x` appends this line, which is how hotfix releases carry their fix.
+        picked_sha = commit["commit"]["message"][/^\(cherry picked from commit (\h{40})\)$/, 1]
+        if items.empty? && picked_sha
+          items = Helper::GitHubHelper.get_pr_resp_items_for_sha(picked_sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: nil)
+        end
+        [items, nil]
       end
 
       private_class_method def self.get_type_of_bump_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)

@@ -1358,6 +1358,24 @@ describe Fastlane::Helper::VersioningHelper do
 
       expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10])
     end
+
+    it 'attributes a hotfix cherry-pick to the PR of the commit it was picked from' do
+      picked_sha = 'f' * 40
+      cherry_pick = { 'sha' => 'a' * 40, 'commit' => { 'message' => "Change (#1)\n\n(cherry picked from commit #{picked_sha})" } }
+      stub_commits(cherry_pick => [])
+      allow(Fastlane::Helper::GitHubHelper).to receive(:get_pr_resp_items_for_sha)
+        .with(picked_sha, github_token, 0, repo_name, 'main', fallback_commit_message: nil)
+        .and_return([pull_request(10, 'pr:fix')])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10])
+    end
+
+    it 'keeps the PR of a commit that mentions a cherry-pick when the commit has its own PR' do
+      squashed = { 'sha' => 'a' * 40, 'commit' => { 'message' => "Change (#11)\n\n(cherry picked from commit #{'f' * 40})" } }
+      stub_commits(squashed => [pull_request(11, 'pr:fix')])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([11])
+    end
   end
 
   describe '.changelog_for_dependency_update' do
