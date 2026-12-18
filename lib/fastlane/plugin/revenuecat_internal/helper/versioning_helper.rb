@@ -80,23 +80,15 @@ module Fastlane
         filter_labels = nil if filter_labels&.empty?
         exclude_labels = nil if exclude_labels&.empty?
         cross_repo_pr_reference = cross_repo_pr_reference.to_s.strip
-        base_branch = Actions.git_branch
-        Actions.sh("git fetch --tags -f")
-        old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
-        UI.important("Auto-generating changelog since #{old_version}")
-
-        commits = commits_since_version(github_token, old_version, repo_name)
-
         changelog_sections = empty_changelog_sections
 
         last_phc_dep_entry = nil
 
-        commits.map do |commit|
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, fallback_pr_lookup).map do |commit, items, mirrored_pr_reference|
           name = commit["commit"]["author"]["name"]
 
           sha = commit["sha"]
           message = commit["commit"]["message"].lines.first.to_s.strip
-          items, mirrored_pr_reference = get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)
           case items.size
           when 1
             item = items.first
@@ -142,6 +134,15 @@ module Fastlane
         { with_pr_references: with_pr_references, without_pr_references: without_pr_references }
       end
       # rubocop:enable Metrics/PerceivedComplexity
+
+      def self.released_pull_request_numbers(repo_name, github_token, rate_limit_sleep, version)
+        include_prereleases = version.include?(DELIMITER_PRERELEASE)
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, version, include_prereleases, false).filter_map do |_commit, items, mirrored_pr_reference|
+          next if mirrored_pr_reference || items.size != 1 || get_type_of_change_from_pr_info(items.first).include?("pr:next_release")
+
+          items.first["number"]
+        end.uniq
+      end
 
       def self.changelog_for_pull_request(pull_request, author_name, include_pr_references: true, links: nil)
         changelog_sections = empty_changelog_sections
@@ -281,6 +282,17 @@ module Fastlane
         end
 
         true
+      end
+
+      private_class_method def self.commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, fallback_pr_lookup)
+        base_branch = Actions.git_branch
+        Actions.sh("git fetch --tags -f")
+        old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
+        UI.important("Reading the commits since #{old_version}")
+
+        commits_since_version(github_token, old_version, repo_name).map do |commit|
+          [commit, *get_pr_items_for_commit(commit, github_token, rate_limit_sleep, repo_name, base_branch, fallback_pr_lookup)]
+        end
       end
 
       private_class_method def self.commits_since_version(github_token, old_version, repo_name)

@@ -1293,6 +1293,73 @@ describe Fastlane::Helper::VersioningHelper do
     end
   end
 
+  describe '.released_pull_request_numbers' do
+    let(:repo_name) { 'purchases' }
+    let(:github_token) { 'mock-github-token' }
+
+    def commit(sha)
+      { 'sha' => sha, 'commit' => { 'author' => { 'name' => 'Jane Doe' }, 'message' => 'Change (#1)' } }
+    end
+
+    def pull_request(number, label)
+      { 'number' => number, 'labels' => [{ 'name' => label }] }
+    end
+
+    def stub_commits(commits_to_pull_requests)
+      allow(Fastlane::Helper::GitHubHelper).to receive(:get_commits_since_old_version)
+        .with(github_token, '1.1.0', repo_name).and_return(commits_to_pull_requests.keys)
+      commits_to_pull_requests.each do |commit, pull_requests|
+        allow(Fastlane::Helper::GitHubHelper).to receive(:get_pr_resp_items_for_sha)
+          .with(commit['sha'], github_token, 0, repo_name, 'main', fallback_commit_message: nil)
+          .and_return(pull_requests)
+      end
+    end
+
+    before do
+      setup_tag_stubs(tags: [])
+      allow(described_class).to receive(:latest_version_number_smaller_than).with('1.2.0', include_prereleases: false).and_return('1.1.0')
+    end
+
+    it 'returns the PRs of the commits since the previous version, hidden changelog types included' do
+      stub_commits(commit('a' * 40) => [pull_request(10, 'pr:feat')],
+                   commit('b' * 40) => [pull_request(11, 'pr:changelog_ignore')],
+                   commit('c' * 40) => [pull_request(10, 'pr:feat')])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10, 11])
+    end
+
+    it 'leaves out release PRs' do
+      stub_commits(commit('a' * 40) => [pull_request(10, 'pr:fix')],
+                   commit('b' * 40) => [pull_request(12, 'pr:next_release')])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10])
+    end
+
+    it 'leaves out commits without exactly one PR' do
+      stub_commits(commit('a' * 40) => [pull_request(10, 'pr:fix')],
+                   commit('b' * 40) => [],
+                   commit('c' * 40) => [pull_request(13, 'pr:fix'), pull_request(14, 'pr:fix')])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10])
+    end
+
+    it 'starts a prerelease from the previous prerelease, as its changelog does' do
+      allow(described_class).to receive(:latest_version_number_smaller_than).with('1.2.0-beta.2', include_prereleases: true).and_return('1.1.0')
+      stub_commits(commit('a' * 40) => [pull_request(10, 'pr:feat')])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0-beta.2')).to eq([10])
+    end
+
+    it 'leaves out commits mirrored from another repo' do
+      origin_sha = '1' * 40
+      mirrored = mirrored_commit('fix: fix a thing (RevenueCat/cordova-plugin-purchases_internal#41)', 'John Doe', origin_sha)
+      stub_mirrored_pr(41, 'fix: fix a thing', 'johndoe', 'pr:fix', origin_sha)
+      stub_commits(commit('e' * 40) => [pull_request(10, 'pr:fix')], mirrored => [])
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10])
+    end
+  end
+
   describe '.changelog_for_dependency_update' do
     it 'preserves trusted Markdown from the Fastfile callback in linked hotfixes' do
       links = Fastlane::Helper::ChangelogLinks.new('purchases_internal', 'purchases', snapshot_tag: '2.0.1')
