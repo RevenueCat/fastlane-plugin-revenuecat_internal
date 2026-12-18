@@ -84,7 +84,7 @@ module Fastlane
 
         last_phc_dep_entry = nil
 
-        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, fallback_pr_lookup).map do |commit, items, mirrored_pr_reference|
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, Actions.git_branch, fallback_pr_lookup).map do |commit, items, mirrored_pr_reference|
           name = commit["commit"]["author"]["name"]
 
           sha = commit["sha"]
@@ -137,7 +137,13 @@ module Fastlane
 
       def self.released_pull_request_numbers(repo_name, github_token, rate_limit_sleep, version)
         include_prereleases = version.include?(DELIMITER_PRERELEASE)
-        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, version, include_prereleases, false).filter_map do |_commit, items, mirrored_pr_reference|
+        repository = Helper::GitHubHelper.github_api_call_with_retry(server_url: 'https://api.github.com',
+                                                                     path: "/repos/RevenueCat/#{repo_name}",
+                                                                     http_method: 'GET',
+                                                                     body: {},
+                                                                     api_token: github_token)
+        default_branch = JSON.parse(repository[:body])["default_branch"]
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, version, include_prereleases, default_branch, false).filter_map do |_commit, items, mirrored_pr_reference|
           next if mirrored_pr_reference || items.size != 1 || get_type_of_change_from_pr_info(items.first).include?("pr:next_release")
 
           items.first["number"]
@@ -284,8 +290,7 @@ module Fastlane
         true
       end
 
-      private_class_method def self.commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, fallback_pr_lookup)
-        base_branch = Actions.git_branch
+      private_class_method def self.commits_with_pr_items(repo_name, github_token, rate_limit_sleep, target_tag, include_prereleases, base_branch, fallback_pr_lookup)
         Actions.sh("git fetch --tags -f")
         old_version = latest_version_number_smaller_than(target_tag, include_prereleases: include_prereleases)
         UI.important("Reading the commits since #{old_version}")

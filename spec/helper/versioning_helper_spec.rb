@@ -1318,6 +1318,10 @@ describe Fastlane::Helper::VersioningHelper do
     before do
       setup_tag_stubs(tags: [])
       allow(described_class).to receive(:latest_version_number_smaller_than).with('1.2.0', include_prereleases: false).and_return('1.1.0')
+      allow(Fastlane::Actions).to receive(:git_branch).and_return('HEAD')
+      allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+        .with(hash_including(path: "/repos/RevenueCat/#{repo_name}"))
+        .and_return({ body: { 'default_branch' => 'main' }.to_json })
     end
 
     it 'returns the PRs of the commits since the previous version, hidden changelog types included' do
