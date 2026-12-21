@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.10.0...v0.11.0) (2026-12-21)
+
+
+### Added
+
+* comment the release on the PRs it includes ([#210](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/210)) ([9b390d4](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/9b390d42e22f8beebb6d1127b69ad7283b3c02c0))
+
 ## [0.10.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.9.1...v0.10.0) (2026-12-18)
 
 
