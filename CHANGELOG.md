@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.9.1...v0.10.0) (2026-12-18)
+
+
+### Added
+
+* name snapshot bump PRs after the SDK folder ([#208](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/208)) ([b159ad4](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/b159ad4ed967ef489032e1bedfe8db55fba8ef36))
+
 ## [0.9.1](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.9.0...v0.9.1) (2026-12-16)
 
 
