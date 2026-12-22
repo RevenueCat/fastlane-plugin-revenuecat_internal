@@ -9,6 +9,7 @@ describe Fastlane::Actions::SentryCiMetadataAction do
 
   before do
     allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with('SENTRY_BASE_SHA', '').and_return('')
     allow(ENV).to receive(:fetch).with('CIRCLE_PULL_REQUEST', nil).and_return(nil)
     allow(ENV).to receive(:fetch).with('CIRCLE_SHA1', nil).and_return('head-sha')
     allow(ENV).to receive(:fetch).with('CIRCLE_BRANCH', nil).and_return('feature/sentry')
@@ -54,6 +55,16 @@ describe Fastlane::Actions::SentryCiMetadataAction do
       .and_return(pull_request_context)
 
     expect(action.run(params)).to include(pull_request_context)
+  end
+
+  it 'uses the SDK baseline without changing the merge queue identity' do
+    branch = 'gh-readonly-queue/main/pr-456-abcdef1234'
+    allow(ENV).to receive(:fetch).with('CIRCLE_BRANCH', nil).and_return(branch)
+    allow(ENV).to receive(:fetch).with('SENTRY_BASE_SHA', '').and_return('123456abcd')
+
+    expect(action.run(params)).to include(
+      base_sha: '123456abcd', base_ref: 'main', head_sha: 'head-sha', head_ref: branch, pr_number: '456'
+    )
   end
 
   describe '.available_options' do

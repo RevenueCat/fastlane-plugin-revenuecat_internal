@@ -12,6 +12,10 @@ module Fastlane
           head_ref: ENV.fetch('CIRCLE_BRANCH', nil)
         )
 
+        # The SDK may have uploaded its last baseline on an earlier push than the queue base.
+        base_sha = ENV.fetch('SENTRY_BASE_SHA', '').strip
+        pull_request_context = pull_request_context.merge(base_sha: base_sha) unless base_sha.empty?
+
         {
           org_slug: params[:org_slug],
           project_slug: params[:project_slug],
