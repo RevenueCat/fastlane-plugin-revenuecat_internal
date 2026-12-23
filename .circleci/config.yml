@@ -23,7 +23,7 @@ jobs:
 
       - run:
           name: install dependencies
-          command: bundle config set --local path vendor/bundle && (bundle check || bundle install --jobs=4 --retry=3)
+          command: bundle config set --local path vendor/bundle && BUNDLE_FROZEN=true bundle install --jobs=4 --retry=3
 
       - save_cache:
           paths:
