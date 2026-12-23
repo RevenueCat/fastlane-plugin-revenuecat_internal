@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.1](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.11.0...v0.11.1) (2026-12-22)
+
+
+### Fixed
+
+* **sentry:** allow overriding SENTRY_BASE_SHA in merge queue builds ([#212](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/212)) ([24fe912](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/24fe912bd09ba3acedcaacddd8cc7e3552c382b3))
+* **sentry:** honor SENTRY_BASE_SHA in merge queue builds ([24fe912](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/24fe912bd09ba3acedcaacddd8cc7e3552c382b3))
+
 ## [0.11.0](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.10.0...v0.11.0) (2026-12-21)
 
 
