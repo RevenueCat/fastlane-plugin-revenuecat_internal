@@ -92,7 +92,7 @@ describe Fastlane::Helper::GitHubHelper do
               api_token: github_token)
         .and_return(get_feat_commit_response)
 
-      expect_any_instance_of(Object).to receive(:sleep).with(1).exactly(1).times
+      expect_any_instance_of(Object).to receive(:sleep).with(1).exactly(2).times
 
       items = Fastlane::Helper::GitHubHelper.get_pr_resp_items_for_sha(
         hash,
@@ -346,12 +346,78 @@ describe Fastlane::Helper::GitHubHelper do
           .with(hash_including(path: "/repos/RevenueCat/mock-repo-name/commits/#{hash}/pulls"))
           .and_return({ body: [stacked_pr].to_json })
 
-        # Once before the search, once before the commit-association lookup.
-        expect_any_instance_of(Object).to receive(:sleep).with(2).exactly(2).times
+        expect_any_instance_of(Object).to receive(:sleep).with(2).exactly(1).times
 
         Fastlane::Helper::GitHubHelper.get_pr_resp_items_for_sha(
           hash, github_token, 2, 'mock-repo-name', 'main'
         )
+      end
+    end
+
+    context 'when choosing between the commit association and the search' do
+      let(:associated_pr) do
+        {
+          'number' => 628,
+          'merged_at' => '2026-12-23T14:34:57Z',
+          'merge_commit_sha' => hash,
+          'base' => { 'ref' => 'main' }
+        }
+      end
+
+      def stub_associated_prs(pull_requests)
+        allow(described_class).to receive(:github_api_call_with_retry)
+          .with(hash_including(path: "/repos/RevenueCat/mock-repo-name/commits/#{hash}/pulls"))
+          .and_return({ body: pull_requests.to_json })
+      end
+
+      def stub_search
+        allow(described_class).to receive(:github_api_call_with_retry)
+          .with(hash_including(path: %r{search/issues}))
+          .and_return({ body: { 'items' => [{ 'number' => 700 }] }.to_json })
+      end
+
+      def resolved_pr_numbers
+        described_class.get_pr_resp_items_for_sha(hash, github_token, 0, 'mock-repo-name', 'main').map { |item| item['number'] }
+      end
+
+      it 'does not search when an associated PR merged as the commit' do
+        stub_associated_prs([associated_pr])
+        expect(described_class).not_to receive(:github_api_call_with_retry).with(hash_including(path: %r{search/issues}))
+
+        expect(resolved_pr_numbers).to eq([628])
+      end
+
+      it 'searches when the only associated PR merged as another commit, like the earlier commits of a rebase merge' do
+        stub_associated_prs([associated_pr.merge('merge_commit_sha' => 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef')])
+        stub_search
+
+        expect(resolved_pr_numbers).to eq([700])
+      end
+
+      it 'searches when several associated PRs merged as the commit' do
+        stub_associated_prs([associated_pr, associated_pr.merge('number' => 629)])
+        stub_search
+
+        expect(resolved_pr_numbers).to eq([700])
+      end
+
+      it 'searches when the commit association cannot be read' do
+        allow(described_class).to receive(:github_api_call_with_retry)
+          .with(hash_including(path: "/repos/RevenueCat/mock-repo-name/commits/#{hash}/pulls"))
+          .and_raise(StandardError.new('502 Bad Gateway'))
+        stub_search
+
+        expect(resolved_pr_numbers).to eq([700])
+      end
+
+      it 'fails without searching when the commit association stays rate limited' do
+        allow(described_class).to receive(:github_api_call_with_retry).and_call_original
+        allow(described_class).to receive(:sleep)
+        allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+          .and_raise(StandardError.new('GitHub responded with 403 API rate limit exceeded'))
+        expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{search/issues}))
+
+        expect { resolved_pr_numbers }.to raise_error(FastlaneCore::Interface::FastlaneError, /GitHub rate limit exceeded/)
       end
     end
 
@@ -466,9 +532,9 @@ describe Fastlane::Helper::GitHubHelper do
           .with(hash_including(path: %r{/pulls/\d+}))
           .and_return({ body: { 'merge_commit_sha' => 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }.to_json })
 
-        # Once for the initial wait before the search, once per candidate before
-        # its detail fetch (2 candidates).
-        expect_any_instance_of(Object).to receive(:sleep).with(2).exactly(3).times
+        # Once before the commit-association lookup, once before the search and once
+        # per candidate before its detail fetch (2 candidates).
+        expect_any_instance_of(Object).to receive(:sleep).with(2).exactly(4).times
 
         Fastlane::Helper::GitHubHelper.get_pr_resp_items_for_sha(
           hash, github_token, 2, 'mock-repo-name', 'main'

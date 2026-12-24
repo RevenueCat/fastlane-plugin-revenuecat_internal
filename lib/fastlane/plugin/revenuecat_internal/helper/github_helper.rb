@@ -86,10 +86,12 @@ module Fastlane
 
       # Resolves the pull request that put +sha+ on +base_branch+, in three steps:
       #
-      #   1. The search API, scoped to PRs targeting +base_branch+. When it returns
+      #   1. The commit's associated PRs, keeping the one that merged as +sha+. It also
+      #      covers PRs that targeted another branch, such as the ones in a stack.
+      #   2. The search API, scoped to PRs targeting +base_branch+, which GitHub limits
+      #      to 30 requests per minute. It covers commits that aren't their PR's
+      #      `merge_commit_sha`, like the earlier ones of a rebase merge. When it returns
       #      several candidates they are narrowed down by `merge_commit_sha`.
-      #   2. The commit's associated PRs, which also covers PRs that targeted another
-      #      branch, such as the ones in a stack.
       #   3. Only when +fallback_commit_message+ is a non-nil string: the PR number
       #      parsed out of that message, fetched directly. Pass nil to opt out.
       def self.get_pr_resp_items_for_sha(sha, github_token, rate_limit_sleep, repo_name, base_branch, fallback_commit_message: nil)
@@ -98,6 +100,10 @@ module Fastlane
           return []
         end
 
+        associated_items = lookup_pr_by_commit_association(sha, github_token, rate_limit_sleep, repo_name)
+        return associated_items unless associated_items.empty?
+
+        UI.message("No associated PR merged as #{sha}. Looking it up with the search API.")
         if rate_limit_sleep > 0
           UI.message("Sleeping #{rate_limit_sleep} second(s) to avoid rate limit 🐌")
           sleep(rate_limit_sleep)
@@ -118,9 +124,6 @@ module Fastlane
 
         return items if items.size == 1
         return disambiguate_pr_items_by_merge_commit_sha(items, sha, github_token, rate_limit_sleep, repo_name) if items.size > 1
-
-        associated_items = lookup_pr_by_commit_association(sha, github_token, rate_limit_sleep, repo_name)
-        return associated_items unless associated_items.empty?
 
         attempt_pr_lookup_from_commit_message(sha, fallback_commit_message, github_token, rate_limit_sleep, repo_name, base_branch)
       end
@@ -152,7 +155,7 @@ module Fastlane
         JSON.parse(response[:body])
       end
 
-      # The `base:` qualifier in the search above only finds PRs opened directly
+      # The `base:` qualifier in the search only finds PRs opened directly
       # against +base_branch+. Stacked pull requests target the branch below them in
       # the stack, so merging a stack lands one squashed commit per PR on the base
       # branch while none of those PRs are visible to a `base:`-scoped search.
@@ -185,8 +188,6 @@ module Fastlane
           sleep(rate_limit_sleep)
         end
 
-        UI.message("Search API found no PR for #{sha}. Looking up PRs associated with the commit.")
-
         resp = github_api_call_with_retry(server_url: 'https://api.github.com',
                                           path: "/repos/RevenueCat/#{repo_name}/commits/#{sha}/pulls",
                                           http_method: 'GET',
@@ -195,6 +196,8 @@ module Fastlane
         prs = JSON.parse(resp[:body])
         prs.kind_of?(Array) ? prs : []
       rescue StandardError => e
+        raise if e.message.include?('GitHub rate limit exceeded')
+
         UI.important("Failed to look up PRs associated with #{sha}: #{e.message}")
         []
       end
