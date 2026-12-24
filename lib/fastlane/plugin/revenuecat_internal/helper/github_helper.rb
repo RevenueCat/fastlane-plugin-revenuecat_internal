@@ -196,6 +196,8 @@ module Fastlane
         prs = JSON.parse(resp[:body])
         prs.kind_of?(Array) ? prs : []
       rescue StandardError => e
+        raise if e.message.include?('GitHub rate limit exceeded')
+
         UI.important("Failed to look up PRs associated with #{sha}: #{e.message}")
         []
       end

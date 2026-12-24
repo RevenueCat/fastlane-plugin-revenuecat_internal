@@ -409,6 +409,16 @@ describe Fastlane::Helper::GitHubHelper do
 
         expect(resolved_pr_numbers).to eq([700])
       end
+
+      it 'fails without searching when the commit association stays rate limited' do
+        allow(described_class).to receive(:github_api_call_with_retry).and_call_original
+        allow(described_class).to receive(:sleep)
+        allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+          .and_raise(StandardError.new('GitHub responded with 403 API rate limit exceeded'))
+        expect(Fastlane::Actions::GithubApiAction).not_to receive(:run).with(hash_including(path: %r{search/issues}))
+
+        expect { resolved_pr_numbers }.to raise_error(FastlaneCore::Interface::FastlaneError, /GitHub rate limit exceeded/)
+      end
     end
 
     context 'when search returns empty and no fallback_commit_message is provided' do
