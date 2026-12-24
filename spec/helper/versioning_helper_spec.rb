@@ -1310,7 +1310,7 @@ describe Fastlane::Helper::VersioningHelper do
         .with(github_token, '1.1.0', repo_name).and_return(commits_to_pull_requests.keys)
       commits_to_pull_requests.each do |commit, pull_requests|
         allow(Fastlane::Helper::GitHubHelper).to receive(:get_pr_resp_items_for_sha)
-          .with(commit['sha'], github_token, 0, repo_name, 'main', fallback_commit_message: satisfy { |message| [nil, commit['commit']['message']].include?(message) })
+          .with(commit['sha'], github_token, 0, repo_name, 'main', fallback_commit_message: commit['commit']['message'])
           .and_return(pull_requests)
       end
     end
@@ -1416,7 +1416,7 @@ describe Fastlane::Helper::VersioningHelper do
       allow(Fastlane::Actions).to receive(:git_branch).and_return('main')
       expect(Fastlane::Helper::GitHubHelper).not_to receive(:get_pr_resp_items_for_sha).with(picked_sha, any_args)
 
-      changelog = described_class.auto_generate_changelog(repo_name, github_token, 0, false, nil, nil, '1.2.0')
+      changelog = described_class.auto_generate_changelog(repo_name, github_token, 0, false, nil, nil, '1.2.0', fallback_pr_lookup: true)
 
       expect(changelog).to eq("### 🔄 Other Changes\n* Change (#1) via Jane Doe")
     end
