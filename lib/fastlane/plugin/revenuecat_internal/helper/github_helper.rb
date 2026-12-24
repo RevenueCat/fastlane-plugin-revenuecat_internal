@@ -312,6 +312,8 @@ module Fastlane
 
         [pr]
       rescue StandardError => e
+        raise if e.message.include?('GitHub rate limit exceeded')
+
         UI.important("Failed to fetch PR ##{pr_number} directly: #{e.message}")
         []
       end
