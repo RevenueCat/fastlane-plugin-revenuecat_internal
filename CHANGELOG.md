@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.2](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.11.1...v0.11.2) (2026-12-24)
+
+
+### Fixed
+
+* find PRs from the commit subject by default ([#217](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/217)) ([81fd96b](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/81fd96b459e6e418b2ceecc8c7ad6c12c0f0b850))
+* look up a commit's PR without the search API when possible ([#215](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/issues/215)) ([4f4c9cc](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/commit/4f4c9cc3740447720562df53e3bb04cffddfa4b0))
+
 ## [0.11.1](https://github.com/RevenueCat/fastlane-plugin-revenuecat_internal/compare/v0.11.0...v0.11.1) (2026-12-22)
 
 
