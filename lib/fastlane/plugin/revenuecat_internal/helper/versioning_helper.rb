@@ -147,7 +147,7 @@ module Fastlane
                                                                      body: {},
                                                                      api_token: github_token)
         default_branch = JSON.parse(repository[:body])["default_branch"]
-        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, version, include_prereleases, default_branch, false).filter_map do |commit, items, mirrored_pr_reference|
+        commits_with_pr_items(repo_name, github_token, rate_limit_sleep, version, include_prereleases, default_branch, true).filter_map do |commit, items, mirrored_pr_reference|
           # `git cherry-pick -x` appends this line after any earlier one, which is how hotfix releases carry their fix.
           picked_sha = commit["commit"]["message"].scan(/^\(cherry picked from commit (\h{40})\)$/).flatten.last
           items = Helper::GitHubHelper.get_pr_resp_items_for_sha(picked_sha, github_token, rate_limit_sleep, repo_name, default_branch) if items.empty? && picked_sha

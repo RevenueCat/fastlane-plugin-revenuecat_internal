@@ -1310,7 +1310,7 @@ describe Fastlane::Helper::VersioningHelper do
         .with(github_token, '1.1.0', repo_name).and_return(commits_to_pull_requests.keys)
       commits_to_pull_requests.each do |commit, pull_requests|
         allow(Fastlane::Helper::GitHubHelper).to receive(:get_pr_resp_items_for_sha)
-          .with(commit['sha'], github_token, 0, repo_name, 'main', fallback_commit_message: nil)
+          .with(commit['sha'], github_token, 0, repo_name, 'main', fallback_commit_message: satisfy { |message| [nil, commit['commit']['message']].include?(message) })
           .and_return(pull_requests)
       end
     end
@@ -1339,6 +1339,21 @@ describe Fastlane::Helper::VersioningHelper do
                    commit('c' * 40) => [pull_request(10, 'pr:feat')])
 
       expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([10, 11])
+    end
+
+    it 'finds a PR that only the commit subject points to' do
+      sha = 'a' * 40
+      allow(Fastlane::Helper::GitHubHelper).to receive(:get_commits_since_old_version)
+        .with(github_token, '1.1.0', repo_name).and_return([commit(sha)])
+      allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+        .with(hash_including(path: "/repos/RevenueCat/#{repo_name}/commits/#{sha}/pulls")).and_return({ body: '[]' })
+      allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+        .with(hash_including(path: %r{/search/issues})).and_return({ body: '{"items": []}' })
+      merged_pull_request = pull_request(1, 'pr:fix').merge('merged_at' => '2026-12-22T16:52:29Z', 'merge_commit_sha' => sha, 'base' => { 'ref' => 'main' })
+      allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+        .with(hash_including(path: "/repos/RevenueCat/#{repo_name}/pulls/1")).and_return({ body: merged_pull_request.to_json })
+
+      expect(described_class.released_pull_request_numbers(repo_name, github_token, 0, '1.2.0')).to eq([1])
     end
 
     it 'leaves out release PRs' do

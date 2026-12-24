@@ -193,6 +193,25 @@ describe Fastlane::Helper::GitHubHelper do
         expect(items).to eq([])
       end
 
+      it 'fails when the direct PR fetch stays rate limited' do
+        allow(Fastlane::Helper::GitHubHelper).to receive(:github_api_call_with_retry)
+          .with(hash_including(path: %r{search/issues}))
+          .and_return(empty_search_response)
+        allow(Fastlane::Helper::GitHubHelper).to receive(:github_api_call_with_retry)
+          .with(hash_including(path: "/repos/RevenueCat/mock-repo-name/pulls/6650"))
+          .and_call_original
+        allow(Fastlane::Helper::GitHubHelper).to receive(:sleep)
+        allow(Fastlane::Actions::GithubApiAction).to receive(:run)
+          .and_raise(StandardError.new('GitHub responded with 403 API rate limit exceeded'))
+
+        expect do
+          Fastlane::Helper::GitHubHelper.get_pr_resp_items_for_sha(
+            hash, github_token, 0, 'mock-repo-name', 'main',
+            fallback_commit_message: "Some feature (#6650)"
+          )
+        end.to raise_error(FastlaneCore::Interface::FastlaneError, /GitHub rate limit exceeded/)
+      end
+
       it 'rejects PR that was never merged' do
         unmerged_pr = valid_pr_body.merge('merged_at' => nil)
         allow(Fastlane::Helper::GitHubHelper).to receive(:github_api_call_with_retry)

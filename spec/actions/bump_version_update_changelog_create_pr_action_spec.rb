@@ -977,6 +977,11 @@ describe Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction do
   end
 
   describe '#available_options' do
+    it 'falls back to the PR in the commit subject by default' do
+      option = described_class.available_options.find { |available_option| available_option.key == :fallback_pr_lookup }
+      expect(option.default_value).to be(true)
+    end
+
     it 'has correct number of options' do
       expect(Fastlane::Actions::BumpVersionUpdateChangelogCreatePrAction.available_options.size).to eq(26)
     end
