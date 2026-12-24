@@ -601,7 +601,7 @@ describe Fastlane::Helper::VersioningHelper do
 
     it 'sleeps between getting commits info if passing rate limit sleep' do
       setup_commit_search_stubs(hashes_to_responses)
-      expect_any_instance_of(Object).to receive(:sleep).with(3).exactly(5).times
+      expect_any_instance_of(Object).to receive(:sleep).with(3).exactly(10).times
       changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog(
         'mock-repo-name',
         'mock-github-token',
@@ -1968,7 +1968,7 @@ describe Fastlane::Helper::VersioningHelper do
     it 'sleeps between getting commits info if passing rate limit sleep' do
       setup_commit_search_stubs(hashes_to_responses)
 
-      expect_any_instance_of(Object).to receive(:sleep).with(3).exactly(5).times
+      expect_any_instance_of(Object).to receive(:sleep).with(3).exactly(10).times
       next_version, type_of_bump = Fastlane::Helper::VersioningHelper.determine_next_version_using_labels(
         'mock-repo-name',
         'mock-github-token',
